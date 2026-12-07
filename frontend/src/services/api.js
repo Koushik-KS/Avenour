@@ -109,17 +109,11 @@ export const avenourApi = {
   deleteLifestyleRecord: (recordId) =>
     apiClient.delete(`/api/lifestyle/${recordId}`).then((r) => r.data),
 
-  // Dashboard & Insights
+  // Dashboard & Body Systems
   getDashboard: (params = {}) =>
     apiClient.get("/api/dashboard", { params }).then((r) => r.data),
   getBodySystems: () =>
     apiClient.get("/api/body-systems").then((r) => r.data),
-  analyzeBodyImpact: (payload) =>
-    apiClient.post("/api/body-impact", payload).then((r) => r.data),
-  getCauseEffect: () =>
-    apiClient.get("/api/cause-effect").then((r) => r.data),
-  getBodyEvolution: (params = {}) =>
-    apiClient.get("/api/evolution", { params }).then((r) => r.data),
 
   // AI Conversations & Chat
   listConversations: () =>

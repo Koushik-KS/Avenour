@@ -3,10 +3,7 @@ import { LoadingState } from "../components/common/StateFeedback";
 import { AppLayout } from "../components/layout/AppLayout";
 import { useAvenour } from "../context/AvenourContext";
 import { AIAssistantPage } from "../pages/AIAssistantPage";
-import { BodyEvolutionPage } from "../pages/BodyEvolutionPage";
-import { BodyImpactPage } from "../pages/BodyImpactPage";
 import { BodySystemsPage } from "../pages/BodySystemsPage";
-import { CauseEffectPage } from "../pages/CauseEffectPage";
 import { DashboardPage } from "../pages/DashboardPage";
 import { DigitalTwinPage } from "../pages/DigitalTwinPage";
 import { LifestylePage } from "../pages/LifestylePage";
@@ -79,12 +76,9 @@ export function AppRoutes() {
         }
       >
         <Route path="/" element={<DashboardPage />} />
+        <Route path="/lifestyle" element={<LifestylePage />} />
         <Route path="/digital-twin" element={<DigitalTwinPage />} />
         <Route path="/body-systems" element={<BodySystemsPage />} />
-        <Route path="/body-impact" element={<BodyImpactPage />} />
-        <Route path="/cause-effect" element={<CauseEffectPage />} />
-        <Route path="/evolution" element={<BodyEvolutionPage />} />
-        <Route path="/lifestyle" element={<LifestylePage />} />
         <Route path="/ai-assistant" element={<AIAssistantPage />} />
         <Route path="/profile" element={<ProfilePage />} />
       </Route>

@@ -58,7 +58,6 @@ export function TrendChart({
           role="img"
           aria-label={title}
         >
-          {/* Horizontal guides */}
           {[0, 0.5, 1].map((step) => {
             const y = padY + plotH - step * plotH;
             const labelVal = minVal + step * range;

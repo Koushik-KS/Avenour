@@ -331,7 +331,7 @@ export function AIAssistantPage() {
                 {[
                   "Review my recent lifestyle records and identify missing data",
                   "How might my current sleep and sitting habits relate to recovery?",
-                  "Summarize my body evolution progress so far",
+                  "How do my logged habits connect to the 8 body systems?",
                 ].map((prompt) => (
                   <button
                     key={prompt}

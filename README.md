@@ -2,7 +2,7 @@
 
 An AI-powered lifestyle intelligence and interactive 3D Human Digital Twin platform built with React, Three.js / React Three Fiber, FastAPI, MongoDB, and Google Gemini.
 
-> **Educational & Privacy Notice:** AVENOUR maps your authenticated, self-reported lifestyle and body measurement records to general physiological education. It does not directly measure internal organs, fabricate missing metrics, or perform medical diagnoses.
+> **Educational & Privacy Notice:** AVENOUR maps your authenticated, self-reported lifestyle and body baseline records to general physiological education. It does not directly measure internal organs, fabricate missing metrics, or perform medical diagnoses.
 
 ## Tech Stack
 
@@ -14,11 +14,12 @@ An AI-powered lifestyle intelligence and interactive 3D Human Digital Twin platf
 ## Core Features
 
 - **JWT Authentication & Data Isolation:** Sign Up, Sign In, Sign Out, Change Password, Account Deletion, HttpOnly cookie + Bearer JWT verification, protected routes, and user-scoped MongoDB queries.
-- **3D Human Digital Twin:** Interactive anatomical 3D human body built with Three.js and React Three Fiber featuring rotation, zoom, camera presets, X-ray mode, clickable anatomical regions, and 8-system overlays linked to real user data.
+- **Dashboard:** Personalized lifestyle summary, nutrition overview, activity and movement, sleep and recovery, body-system connectivity, period trend charts, and AI-generated insights from actual user data.
 - **Lifestyle Integration:** Timestamped category-based tracking (Nutrition & Meals, Physical Activity, Movement & Sitting, Sleep & Recovery, Hydration, Wellness & Habits) with full MongoDB CRUD.
-- **8 Body Systems & Cause-Effect Pathways:** Educational exploration across Cardiovascular, Respiratory, Digestive, Nervous, Musculoskeletal, Endocrine, Immune, and Integumentary systems.
-- **Body Impact & Body Evolution:** Date-range lifestyle impact analysis with limitations/missing-data transparency, Gemini interpretation, and dated historical charts with body measurement CRUD.
+- **3D Human Digital Twin:** Interactive anatomical 3D human body built with Three.js and React Three Fiber featuring rotation, zoom, camera presets, X-ray mode, clickable anatomical regions, and 8-system overlays linked to real user data.
+- **8 Body Systems:** Educational exploration across Cardiovascular, Respiratory, Digestive, Nervous, Musculoskeletal, Endocrine, Immune, and Integumentary systems.
 - **Persistent AI Assistant:** Dedicated AI Assistant page and contextual floating assistant backed by MongoDB conversation history (`ai_conversations`) and Google Gemini.
+- **Profile Management:** Personal info, body baseline, lifestyle baseline, measurement units, AI privacy preferences, password change, and account deletion.
 
 ## Environment Setup
 

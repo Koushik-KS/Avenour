@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FiActivity, FiInfo, FiLayers, FiMapPin, FiUser } from "react-icons/fi";
+import { FiInfo, FiLayers, FiMapPin, FiUser } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import {
   ErrorState,
@@ -65,7 +65,6 @@ export function DigitalTwinPage() {
   const bodyBaseline = profileCtx.body_baseline || {};
   const units = profileCtx.measurement_units || "metric";
   const aggregates = data?.aggregates || {};
-  const latestImpact = data?.latest_impact_summary;
 
   const bmiIndicator = calculateBmiIndicator(
     bodyBaseline.height,
@@ -256,12 +255,8 @@ export function DigitalTwinPage() {
                   Log Lifestyle
                 </Link>
                 <span className="text-slate-600">|</span>
-                <Link to="/evolution" className="text-cyan-400 hover:underline">
-                  Add Measurement
-                </Link>
-                <span className="text-slate-600">|</span>
                 <Link to="/profile" className="text-cyan-400 hover:underline">
-                  Profile
+                  Update Profile
                 </Link>
               </div>
             </div>
@@ -344,19 +339,6 @@ export function DigitalTwinPage() {
               </div>
             )}
 
-            {latestImpact && (
-              <div className="rounded-xl border border-slate-800 bg-charcoal-950/60 p-4 space-y-1.5 text-xs">
-                <div className="flex items-center gap-2 text-red-400 font-semibold">
-                  <FiActivity className="h-3.5 w-3.5" />
-                  <span>Latest Body Impact Summary</span>
-                </div>
-                {latestImpact.positive_habits?.map((h) => (
-                  <p key={h} className="text-slate-300">
-                    {h}
-                  </p>
-                ))}
-              </div>
-            )}
           </div>
         </div>
       </div>

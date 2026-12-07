@@ -3,15 +3,13 @@ import {
   FiActivity,
   FiArrowRight,
   FiCalendar,
-  FiClock,
   FiCoffee,
   FiCpu,
   FiDroplet,
-  FiGitBranch,
+  FiMessageSquare,
   FiMoon,
   FiPlusCircle,
   FiRefreshCw,
-  FiTrendingUp,
 } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import {
@@ -20,9 +18,9 @@ import {
   LoadingState,
 } from "../components/common/StateFeedback";
 import { SystemIcon } from "../components/common/SystemIcon";
+import { TrendChart } from "../components/common/TrendChart";
 import { useAvenour } from "../context/AvenourContext";
 import { HumanDigitalTwin3D } from "../features/digital-twin/HumanDigitalTwin3D";
-import { TrendChart } from "../features/evolution/TrendChart";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { avenourApi, extractApiError } from "../services/api";
 import {
@@ -76,9 +74,8 @@ export function DashboardPage() {
   const summary = dashboard?.period_summary || {};
   const recentRecords = dashboard?.recent_records || [];
   const systemsOverview = dashboard?.body_systems_overview || [];
-  const evolutionSummary = dashboard?.evolution_summary || {};
+  const profileSummary = dashboard?.evolution_summary || {};
   const dailyTrends = dashboard?.daily_trends || [];
-  const latestImpact = dashboard?.latest_impact_summary;
 
   return (
     <div className="space-y-6">
@@ -210,8 +207,8 @@ export function DashboardPage() {
               <p className="mt-1 text-xs text-slate-400">
                 Saved weight:{" "}
                 {formatMetric(
-                  evolutionSummary.latest_weight,
-                  formatWeightUnit(evolutionSummary.measurement_units)
+                  profileSummary.latest_weight,
+                  formatWeightUnit(profileSummary.measurement_units)
                 )}
               </p>
             </div>
@@ -307,25 +304,25 @@ export function DashboardPage() {
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 pt-2 border-t border-slate-800/80">
                 <Link
-                  to="/body-impact"
+                  to="/lifestyle"
                   className="flex items-center justify-between rounded-xl border border-slate-800 bg-charcoal-850 px-3.5 py-2.5 text-xs font-medium text-slate-200 hover:border-cyan-500/40"
                 >
-                  <span>Body Impact</span>
-                  <FiActivity className="h-4 w-4 text-red-400" />
+                  <span>Lifestyle Integration</span>
+                  <FiCalendar className="h-4 w-4 text-cyan-400" />
                 </Link>
                 <Link
-                  to="/cause-effect"
+                  to="/digital-twin"
                   className="flex items-center justify-between rounded-xl border border-slate-800 bg-charcoal-850 px-3.5 py-2.5 text-xs font-medium text-slate-200 hover:border-cyan-500/40"
                 >
-                  <span>Cause & Effect</span>
-                  <FiGitBranch className="h-4 w-4 text-cyan-400" />
+                  <span>3D Digital Twin</span>
+                  <FiCpu className="h-4 w-4 text-red-400" />
                 </Link>
                 <Link
-                  to="/evolution"
+                  to="/ai-assistant"
                   className="flex items-center justify-between rounded-xl border border-slate-800 bg-charcoal-850 px-3.5 py-2.5 text-xs font-medium text-slate-200 hover:border-cyan-500/40"
                 >
-                  <span>Body Evolution</span>
-                  <FiTrendingUp className="h-4 w-4 text-cyan-400" />
+                  <span>AI Assistant</span>
+                  <FiMessageSquare className="h-4 w-4 text-cyan-400" />
                 </Link>
               </div>
             </div>
@@ -434,36 +431,37 @@ export function DashboardPage() {
                 )}
               </div>
 
-              {/* Latest Impact + Progress */}
+              {/* Body Measurements & Tracking Summary */}
               <div className="glass-panel p-6 space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-base font-semibold text-white">
                     Measurements & Progress
                   </h3>
                   <Link
-                    to="/evolution"
+                    to="/profile"
                     className="text-xs font-medium text-cyan-400 hover:underline"
                   >
-                    View Evolution
+                    Update Profile
                   </Link>
                 </div>
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div className="rounded-xl border border-slate-800 bg-charcoal-950/70 p-3">
                     <p className="text-slate-400">Days Tracked</p>
                     <p className="mt-1 text-base font-semibold text-white">
-                      {evolutionSummary.lifestyle_days_logged || 0}
+                      {profileSummary.lifestyle_days_logged || 0}
                     </p>
                   </div>
                   <div className="rounded-xl border border-slate-800 bg-charcoal-950/70 p-3">
                     <p className="text-slate-400">Measurements</p>
                     <p className="mt-1 text-base font-semibold text-white">
-                      {evolutionSummary.measurement_points_count || 0}
+                      {profileSummary.measurement_points_count || 0}
                     </p>
                   </div>
                 </div>
-                {latestImpact && latestImpact.positive_habits?.[0] && (
-                  <p className="rounded-lg border border-cyan-500/20 bg-cyan-500/5 px-3 py-2 text-xs text-cyan-200">
-                    {latestImpact.positive_habits[0]}
+                {profileSummary.earliest_date && (
+                  <p className="text-xs text-slate-400">
+                    Recorded span: {profileSummary.earliest_date} to{" "}
+                    {profileSummary.latest_date}
                   </p>
                 )}
               </div>

@@ -4,14 +4,12 @@ import {
   FiActivity,
   FiCalendar,
   FiCpu,
-  FiGitBranch,
   FiGrid,
   FiHeart,
   FiLogOut,
   FiMenu,
   FiMessageSquare,
   FiSliders,
-  FiTrendingUp,
   FiUser,
   FiX,
 } from "react-icons/fi";
@@ -20,12 +18,9 @@ import { FloatingAIAssistant } from "../ai/FloatingAIAssistant";
 
 const NAV_ITEMS = [
   { label: "Dashboard", path: "/", icon: FiGrid },
+  { label: "Lifestyle Integration", path: "/lifestyle", icon: FiCalendar },
   { label: "Human Digital Twin", path: "/digital-twin", icon: FiCpu },
   { label: "Body Systems", path: "/body-systems", icon: FiHeart },
-  { label: "Body Impact", path: "/body-impact", icon: FiActivity },
-  { label: "Cause & Effect", path: "/cause-effect", icon: FiGitBranch },
-  { label: "Body Evolution", path: "/evolution", icon: FiTrendingUp },
-  { label: "Lifestyle Integration", path: "/lifestyle", icon: FiCalendar },
   { label: "AI Assistant", path: "/ai-assistant", icon: FiMessageSquare },
   { label: "Profile", path: "/profile", icon: FiSliders },
 ];
