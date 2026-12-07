@@ -15,6 +15,7 @@ import {
 } from "react-icons/fi";
 import { useAvenour } from "../../context/AvenourContext";
 import { FloatingAIAssistant } from "../ai/FloatingAIAssistant";
+import { ConnectionStatusPopover } from "../common/ConnectionStatusPopover";
 
 const NAV_ITEMS = [
   { label: "Dashboard", path: "/", icon: FiGrid },
@@ -27,6 +28,7 @@ const NAV_ITEMS = [
 
 export function AppLayout() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [statusOpen, setStatusOpen] = useState(false);
   const { user, profile, signOut } = useAvenour();
   const location = useLocation();
   const navigate = useNavigate();
@@ -59,14 +61,25 @@ export function AppLayout() {
             <p className="text-[10px] text-slate-400">Digital Twin</p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setMobileNavOpen((open) => !open)}
-          aria-label="Toggle navigation menu"
-          className="rounded-xl border border-slate-800 bg-charcoal-800 p-2 text-slate-200 hover:border-cyan-500/50"
-        >
-          {mobileNavOpen ? <FiX className="h-5 w-5" /> : <FiMenu className="h-5 w-5" />}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setStatusOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-charcoal-950 px-2.5 py-1.5 text-[11px] text-slate-300 hover:border-cyan-500/50 hover:text-cyan-300 transition"
+            aria-label="Check system connection status"
+          >
+            <span className="h-2 w-2 rounded-full bg-cyan-400" />
+            <span>Status</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen((open) => !open)}
+            aria-label="Toggle navigation menu"
+            className="rounded-xl border border-slate-800 bg-charcoal-800 p-2 text-slate-200 hover:border-cyan-500/50"
+          >
+            {mobileNavOpen ? <FiX className="h-5 w-5" /> : <FiMenu className="h-5 w-5" />}
+          </button>
+        </div>
       </header>
 
       {/* Mobile Overlay */}
@@ -170,12 +183,22 @@ export function AppLayout() {
             </h2>
           </div>
           <div className="flex items-center gap-3 text-xs text-slate-400">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-charcoal-900 px-3 py-1.5">
+            <button
+              type="button"
+              onClick={() => setStatusOpen(true)}
+              aria-label="Open system connection status"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-charcoal-900 px-3 py-1.5 text-slate-300 hover:border-cyan-500/50 hover:text-cyan-200 transition cursor-pointer"
+            >
               <span className="h-2 w-2 rounded-full bg-cyan-400" />
-              Authenticated Session
-            </span>
+              <span>Authenticated Session</span>
+            </button>
           </div>
         </div>
+
+        <ConnectionStatusPopover
+          open={statusOpen}
+          onClose={() => setStatusOpen(false)}
+        />
 
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 pb-24">
           <div className="mx-auto max-w-7xl">

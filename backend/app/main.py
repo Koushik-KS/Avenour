@@ -6,14 +6,18 @@ from fastapi.responses import JSONResponse
 from pymongo.errors import PyMongoError
 
 from app.core.config import settings
-from app.core.database import mongo_manager
+from app.core.database import get_database, mongo_manager
+from app.core.security import get_optional_user_id
 from app.routes.ai import router as ai_router
 from app.routes.auth import router as auth_router
 from app.routes.dashboard import router as dashboard_router
 from app.routes.insights import router as insights_router
 from app.routes.lifestyle import router as lifestyle_router
 from app.routes.profile import router as profile_router
-from app.services.gemini_service import is_gemini_configured
+from app.services.gemini_service import (
+    check_gemini_connection,
+    resolve_gemini_api_key,
+)
 
 logger = logging.getLogger("avenour")
 
@@ -64,12 +68,39 @@ async def pymongo_exception_handler(request: Request, exc: PyMongoError):
 
 
 @app.get("/api/health", tags=["Health"])
-def health_check():
+def health_check(request: Request, check_gemini: bool = False):
     db_ok = mongo_manager.ping()
+    db = get_database() if db_ok else None
+    user_id = get_optional_user_id(request, db) if db is not None else None
+    resolved = resolve_gemini_api_key(db=db, user_id=user_id)
+
+    gemini_configured = resolved["configured"]
+    gemini_source = resolved["source"]
+    has_custom_gemini_key = resolved["has_custom_key"]
+    gemini_connected = None
+    gemini_error = None
+    gemini_model = (settings.gemini_model or "").strip() or None
+
+    if check_gemini:
+        gemini_status = check_gemini_connection(db=db, user_id=user_id)
+        gemini_configured = gemini_status["gemini_configured"]
+        gemini_connected = gemini_status["gemini_connected"]
+        gemini_model = gemini_status["gemini_model"]
+        gemini_source = gemini_status["gemini_source"]
+        has_custom_gemini_key = gemini_status["has_custom_gemini_key"]
+        gemini_error = gemini_status["gemini_error"]
+
     return {
         "status": "ok" if db_ok else "degraded",
+        "backend_connected": True,
         "database_connected": db_ok,
-        "gemini_configured": is_gemini_configured(),
+        "gemini_configured": gemini_configured,
+        "gemini_connected": gemini_connected,
+        "gemini_model": gemini_model,
+        "gemini_source": gemini_source,
+        "has_custom_gemini_key": has_custom_gemini_key,
+        "user_authenticated": user_id is not None,
+        "gemini_error": gemini_error,
         "app": settings.app_name,
         "version": settings.app_version,
     }

@@ -153,6 +153,8 @@ def send_message_to_conversation(
         recent_lifestyle_summary=lifestyle_summary,
         measurement_context=measurement_context,
         history=history,
+        db=db,
+        user_id=user_id,
     )
 
     now = _now_utc()

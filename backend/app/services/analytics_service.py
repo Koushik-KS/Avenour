@@ -413,6 +413,8 @@ def get_dashboard_summary(
                     "personal_goal": profile.get("body_baseline", {}).get("personal_goal"),
                 },
                 metrics_summary=aggregates,
+                db=db,
+                user_id=user_id,
             )
         except GeminiUnavailableError as exc:
             ai_dashboard_error = str(exc)
@@ -623,6 +625,8 @@ def analyze_body_impact(
                 metrics_summary=aggregates,
                 records_count=len(records),
                 date_range_label=date_label,
+                db=db,
+                user_id=user_id,
             )
             ai_generated = True
         except GeminiUnavailableError as exc:

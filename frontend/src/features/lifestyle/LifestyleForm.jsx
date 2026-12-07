@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
 import {
   FiActivity,
+  FiCamera,
   FiCoffee,
+  FiCpu,
   FiDroplet,
+  FiEdit3,
   FiMoon,
   FiSave,
+  FiSliders,
   FiSmile,
   FiTrendingUp,
   FiX,
@@ -13,6 +17,7 @@ import {
   getNowDateTimeLocal,
   LIFESTYLE_CATEGORIES,
 } from "../../utils/formatters";
+import { FoodScannerPanel } from "./FoodScannerPanel";
 
 const CATEGORY_ICONS = {
   nutrition: FiCoffee,
@@ -29,6 +34,32 @@ function toNullableNumber(val, asInt = false) {
   return Number.isNaN(num) ? null : num;
 }
 
+function extractFirstNumber(text) {
+  const match = String(text || "").match(/(\d+(?:\.\d+)?)/);
+  if (!match) return null;
+  const parsed = parseFloat(match[1]);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function scaleQuantityText(baseQty, factor) {
+  const text = String(baseQty || "").trim();
+  if (!text) return "";
+  const match = text.match(/^(\d+(?:\.\d+)?)(.*)$/);
+  if (match) {
+    const baseNum = parseFloat(match[1]);
+    const scaled = Number((baseNum * factor).toFixed(2));
+    return `${scaled}${match[2]}`;
+  }
+  return factor === 1 ? text : `${text} (x${factor})`;
+}
+
+function scaleMacro(baseVal, factor) {
+  if (baseVal === "" || baseVal === null || baseVal === undefined) return "";
+  const num = Number(baseVal);
+  if (Number.isNaN(num)) return "";
+  return String(Math.round(num * factor * 10) / 10);
+}
+
 function defaultValuesForCategory(category) {
   switch (category) {
     case "nutrition":
@@ -40,6 +71,7 @@ function defaultValuesForCategory(category) {
         protein_g: "",
         carbs_g: "",
         fat_g: "",
+        nutrition_source: "manual",
       };
     case "physical_activity":
       return {
@@ -89,7 +121,7 @@ function buildInitialForm(editingRecord) {
   const merged = { ...defaults };
   Object.keys(defaults).forEach((k) => {
     const raw = editingRecord.values?.[k];
-    merged[k] = raw === null || raw === undefined ? "" : raw;
+    merged[k] = raw === null || raw === undefined ? defaults[k] : raw;
   });
 
   return {
@@ -108,6 +140,9 @@ export function LifestyleForm({
 }) {
   const [form, setForm] = useState(() => buildInitialForm(editingRecord));
   const [validationError, setValidationError] = useState(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [aiBaseline, setAiBaseline] = useState(null);
+  const [activeMultiplier, setActiveMultiplier] = useState(1);
   const [submissionToken, setSubmissionToken] = useState(() =>
     typeof crypto !== "undefined" && crypto.randomUUID
       ? crypto.randomUUID()
@@ -117,6 +152,9 @@ export function LifestyleForm({
   useEffect(() => {
     setForm(buildInitialForm(editingRecord));
     setValidationError(null);
+    setAiBaseline(null);
+    setActiveMultiplier(1);
+    setScannerOpen(false);
     setSubmissionToken(
       typeof crypto !== "undefined" && crypto.randomUUID
         ? crypto.randomUUID()
@@ -127,6 +165,9 @@ export function LifestyleForm({
   const handleCategoryChange = (newCategory) => {
     if (editingRecord) return;
     setValidationError(null);
+    setScannerOpen(false);
+    setAiBaseline(null);
+    setActiveMultiplier(1);
     setForm((prev) => ({
       ...prev,
       category: newCategory,
@@ -135,11 +176,89 @@ export function LifestyleForm({
   };
 
   const setVal = (key, val) => {
+    setForm((prev) => {
+      const nextValues = { ...prev.values, [key]: val };
+      if (
+        prev.category === "nutrition" &&
+        key !== "meal_type" &&
+        key !== "nutrition_source" &&
+        prev.values.nutrition_source === "ai_estimated"
+      ) {
+        nextValues.nutrition_source = "ai_corrected";
+      }
+      return {
+        ...prev,
+        values: nextValues,
+      };
+    });
+  };
+
+  const handleApplyScannedNutrition = (scanned) => {
+    setValidationError(null);
+    const baseline = {
+      quantity: scanned.quantity || "",
+      calories: scanned.calories ?? "",
+      protein_g: scanned.protein_g ?? "",
+      carbs_g: scanned.carbs_g ?? "",
+      fat_g: scanned.fat_g ?? "",
+    };
+    setAiBaseline(baseline);
+    setActiveMultiplier(1);
     setForm((prev) => ({
       ...prev,
-      values: { ...prev.values, [key]: val },
+      values: {
+        ...prev.values,
+        food_name: scanned.food_name || "",
+        quantity: scanned.quantity || "",
+        calories:
+          scanned.calories !== null && scanned.calories !== undefined
+            ? String(scanned.calories)
+            : "",
+        protein_g:
+          scanned.protein_g !== null && scanned.protein_g !== undefined
+            ? String(scanned.protein_g)
+            : "",
+        carbs_g:
+          scanned.carbs_g !== null && scanned.carbs_g !== undefined
+            ? String(scanned.carbs_g)
+            : "",
+        fat_g:
+          scanned.fat_g !== null && scanned.fat_g !== undefined
+            ? String(scanned.fat_g)
+            : "",
+        nutrition_source: "ai_estimated",
+      },
     }));
   };
+
+  const applyScaleFactor = (factor, keepCustomQuantityText = false) => {
+    if (!aiBaseline) return;
+    setActiveMultiplier(factor);
+    setForm((prev) => ({
+      ...prev,
+      values: {
+        ...prev.values,
+        quantity: keepCustomQuantityText
+          ? prev.values.quantity
+          : scaleQuantityText(aiBaseline.quantity, factor),
+        calories: scaleMacro(aiBaseline.calories, factor),
+        protein_g: scaleMacro(aiBaseline.protein_g, factor),
+        carbs_g: scaleMacro(aiBaseline.carbs_g, factor),
+        fat_g: scaleMacro(aiBaseline.fat_g, factor),
+        nutrition_source: factor === 1 ? "ai_estimated" : "ai_corrected",
+      },
+    }));
+  };
+
+  const detectedQuantityRatio = (() => {
+    if (!aiBaseline) return null;
+    const baseNum = extractFirstNumber(aiBaseline.quantity);
+    const currNum = extractFirstNumber(form.values.quantity);
+    if (!baseNum || !currNum) return null;
+    const ratio = Number((currNum / baseNum).toFixed(2));
+    if (Math.abs(ratio - activeMultiplier) < 0.01) return null;
+    return ratio;
+  })();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -168,6 +287,7 @@ export function LifestyleForm({
         protein_g: toNullableNumber(v.protein_g),
         carbs_g: toNullableNumber(v.carbs_g),
         fat_g: toNullableNumber(v.fat_g),
+        nutrition_source: v.nutrition_source || "manual",
       };
     } else if (cat === "physical_activity") {
       const mins = toNullableNumber(v.duration_minutes, true);
@@ -267,6 +387,9 @@ export function LifestyleForm({
 
     const ok = await onSubmit(payload);
     if (ok && !editingRecord) {
+      setAiBaseline(null);
+      setActiveMultiplier(1);
+      setScannerOpen(false);
       setForm({
         category: cat,
         recorded_at: getNowDateTimeLocal(),
@@ -280,6 +403,8 @@ export function LifestyleForm({
       );
     }
   };
+
+  const nutritionSource = form.values?.nutrition_source || "manual";
 
   return (
     <form onSubmit={handleSubmit} className="glass-panel p-6 space-y-5">
@@ -350,9 +475,51 @@ export function LifestyleForm({
         </div>
       )}
 
-      {/* Category Specific Fields */}
+      {/* Nutrition & Meals Section */}
       {form.category === "nutrition" && (
-        <div className="space-y-3 rounded-xl border border-slate-800/80 bg-charcoal-950/50 p-4">
+        <div className="space-y-4 rounded-xl border border-slate-800/80 bg-charcoal-950/50 p-4">
+          {/* Header Bar with Scan Food Trigger & Source Provenance */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-slate-200">
+                Meal Entry Details
+              </span>
+              {nutritionSource === "ai_estimated" && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-0.5 text-[11px] font-medium text-cyan-300">
+                  <FiCpu className="h-3 w-3" />
+                  AI-Estimated
+                </span>
+              )}
+              {nutritionSource === "ai_corrected" && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-200">
+                  <FiEdit3 className="h-3 w-3" />
+                  AI-Estimated (User Corrected)
+                </span>
+              )}
+              {nutritionSource === "manual" && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-charcoal-900 px-2.5 py-0.5 text-[11px] font-medium text-slate-300">
+                  Manual Entry
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setScannerOpen((open) => !open)}
+              className="btn-secondary py-1.5 px-3 text-xs border-cyan-500/40 text-cyan-300 hover:text-white"
+            >
+              <FiCamera className="h-3.5 w-3.5" />
+              {scannerOpen ? "Hide Food Scanner" : "Scan Food"}
+            </button>
+          </div>
+
+          {scannerOpen && (
+            <FoodScannerPanel
+              onApplyNutrition={handleApplyScannedNutrition}
+              onClose={() => setScannerOpen(false)}
+            />
+          )}
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs text-slate-400">
@@ -384,7 +551,7 @@ export function LifestyleForm({
             </div>
             <div>
               <label className="mb-1 block text-xs text-slate-400">
-                Quantity *
+                Quantity / Serving Size *
               </label>
               <input
                 type="text"
@@ -396,43 +563,99 @@ export function LifestyleForm({
             </div>
           </div>
 
+          {/* Quantity / Portion Scaling Controls when AI scan baseline exists */}
+          {aiBaseline && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-charcoal-900/70 px-3.5 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-slate-300">
+                  <FiSliders className="h-3.5 w-3.5 text-cyan-400" />
+                  Portion Scale:
+                </span>
+                {[0.5, 1, 1.5, 2].map((mult) => (
+                  <button
+                    key={mult}
+                    type="button"
+                    onClick={() => applyScaleFactor(mult, false)}
+                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                      Math.abs(activeMultiplier - mult) < 0.01
+                        ? "border-cyan-400 bg-cyan-500/20 text-cyan-200"
+                        : "border-slate-700 bg-charcoal-950 text-slate-300 hover:border-cyan-500/50"
+                    }`}
+                  >
+                    {mult}x
+                  </button>
+                ))}
+              </div>
+
+              {detectedQuantityRatio && (
+                <button
+                  type="button"
+                  onClick={() => applyScaleFactor(detectedQuantityRatio, true)}
+                  className="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/25"
+                >
+                  Update Nutrition for New Quantity (x{detectedQuantityRatio})
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <input
-              type="number"
-              min="0"
-              step="any"
-              placeholder="Calories (kcal, opt.)"
-              value={form.values.calories}
-              onChange={(e) => setVal("calories", e.target.value)}
-              className="input-field"
-            />
-            <input
-              type="number"
-              min="0"
-              step="any"
-              placeholder="Protein (g, opt.)"
-              value={form.values.protein_g}
-              onChange={(e) => setVal("protein_g", e.target.value)}
-              className="input-field"
-            />
-            <input
-              type="number"
-              min="0"
-              step="any"
-              placeholder="Carbs (g, opt.)"
-              value={form.values.carbs_g}
-              onChange={(e) => setVal("carbs_g", e.target.value)}
-              className="input-field"
-            />
-            <input
-              type="number"
-              min="0"
-              step="any"
-              placeholder="Fat (g, opt.)"
-              value={form.values.fat_g}
-              onChange={(e) => setVal("fat_g", e.target.value)}
-              className="input-field"
-            />
+            <div>
+              <label className="mb-1 block text-[11px] text-slate-400">
+                Calories (kcal, opt.)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                placeholder="kcal"
+                value={form.values.calories}
+                onChange={(e) => setVal("calories", e.target.value)}
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-slate-400">
+                Protein (g, opt.)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                placeholder="g"
+                value={form.values.protein_g}
+                onChange={(e) => setVal("protein_g", e.target.value)}
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-slate-400">
+                Carbs (g, opt.)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                placeholder="g"
+                value={form.values.carbs_g}
+                onChange={(e) => setVal("carbs_g", e.target.value)}
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-slate-400">
+                Fat (g, opt.)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                placeholder="g"
+                value={form.values.fat_g}
+                onChange={(e) => setVal("fat_g", e.target.value)}
+                className="input-field"
+              />
+            </div>
           </div>
         </div>
       )}

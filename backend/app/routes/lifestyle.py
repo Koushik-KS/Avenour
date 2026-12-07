@@ -1,13 +1,18 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from pymongo.database import Database
 
 from app.core.database import get_database
 from app.core.security import get_current_user
 from app.schemas.lifestyle import (
+    FoodImageAnalysisResponse,
     LifestyleRecordCreate,
     LifestyleRecordResponse,
     LifestyleRecordUpdate,
+)
+from app.services.gemini_service import (
+    GeminiUnavailableError,
+    analyze_food_image_nutrition,
 )
 from app.services.lifestyle_service import (
     InvalidRecordIdError,
@@ -20,6 +25,69 @@ from app.services.lifestyle_service import (
 )
 
 router = APIRouter(prefix="/api/lifestyle", tags=["Lifestyle"])
+
+ALLOWED_IMAGE_TYPES = {
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/webp",
+    "image/heic",
+    "image/heif",
+}
+MAX_IMAGE_BYTES = 8 * 1024 * 1024
+
+
+@router.post(
+    "/nutrition/analyze-image",
+    response_model=FoodImageAnalysisResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def scan_food_image(
+    image: UploadFile = File(...),
+    current_user: dict = Depends(get_current_user),
+):
+    content_type = (image.content_type or "").lower().split(";")[0].strip()
+    if content_type not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unsupported image format. Upload a JPEG, PNG, WEBP, or HEIC photo.",
+        )
+
+    image_bytes = await image.read()
+    if not image_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded image file is empty.",
+        )
+    if len(image_bytes) > MAX_IMAGE_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Image size exceeds the 8 MB limit.",
+        )
+
+    normalized_mime = "image/jpeg" if content_type == "image/jpg" else content_type
+
+    try:
+        analysis = analyze_food_image_nutrition(
+            image_bytes,
+            normalized_mime,
+            db=db,
+            user_id=current_user["id"],
+        )
+    except GeminiUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+
+    if not analysis.is_food_detected:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=analysis.estimation_notes
+            or "No recognizable food items were detected in the image.",
+        )
+
+    return analysis
 
 
 @router.get("", response_model=List[LifestyleRecordResponse])

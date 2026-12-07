@@ -382,7 +382,13 @@ export function DashboardPage() {
                     </div>
                     <div className="text-xs text-slate-400 truncate max-w-md">
                       {Object.entries(rec.values || {})
-                        .filter(([, v]) => v !== null && v !== undefined && v !== "")
+                        .filter(
+                          ([k, v]) =>
+                            k !== "nutrition_source" &&
+                            v !== null &&
+                            v !== undefined &&
+                            v !== ""
+                        )
                         .slice(0, 3)
                         .map(([k, v]) => `${formatLabel(k)}: ${v}`)
                         .join(" | ")}

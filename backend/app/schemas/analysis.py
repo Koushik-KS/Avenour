@@ -89,3 +89,21 @@ class ConversationDetailResponse(BaseModel):
     messages: List[ChatMessageItem]
     created_at: datetime
     updated_at: datetime
+
+
+class CustomGeminiConfigRequest(BaseModel):
+    api_key: str = Field(..., min_length=10, max_length=512)
+
+
+class CustomGeminiTestRequest(BaseModel):
+    api_key: Optional[str] = Field(default=None, max_length=512)
+
+
+class GeminiConfigStatusResponse(BaseModel):
+    gemini_configured: bool
+    gemini_connected: bool
+    gemini_model: Optional[str] = None
+    gemini_source: str
+    has_custom_gemini_key: bool
+    gemini_error: Optional[str] = None
+    message: Optional[str] = None

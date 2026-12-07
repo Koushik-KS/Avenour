@@ -66,7 +66,8 @@ export function extractApiError(error, fallback = "An unexpected error occurred.
 }
 
 export const avenourApi = {
-  getHealth: () => apiClient.get("/api/health").then((r) => r.data),
+  getHealth: (params = {}) =>
+    apiClient.get("/api/health", { params }).then((r) => r.data),
 
   // Auth
   register: (payload) =>
@@ -108,6 +109,15 @@ export const avenourApi = {
     apiClient.put(`/api/lifestyle/${recordId}`, payload).then((r) => r.data),
   deleteLifestyleRecord: (recordId) =>
     apiClient.delete(`/api/lifestyle/${recordId}`).then((r) => r.data),
+  analyzeFoodImage: (file) => {
+    const formData = new FormData();
+    formData.append("image", file);
+    return apiClient
+      .post("/api/lifestyle/nutrition/analyze-image", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      })
+      .then((r) => r.data);
+  },
 
   // Dashboard & Body Systems
   getDashboard: (params = {}) =>
@@ -134,4 +144,16 @@ export const avenourApi = {
       .then((r) => r.data),
   sendAiChat: (payload) =>
     apiClient.post("/api/ai/chat", payload).then((r) => r.data),
+  saveCustomGeminiConfig: (apiKey) =>
+    apiClient
+      .put("/api/ai/config/gemini", { api_key: apiKey })
+      .then((r) => r.data),
+  testCustomGeminiConfig: (apiKey = null) =>
+    apiClient
+      .post("/api/ai/config/gemini/test", {
+        api_key: apiKey ? apiKey : null,
+      })
+      .then((r) => r.data),
+  clearCustomGeminiConfig: () =>
+    apiClient.delete("/api/ai/config/gemini").then((r) => r.data),
 };

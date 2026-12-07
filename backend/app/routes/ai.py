@@ -11,6 +11,9 @@ from app.schemas.analysis import (
     ConversationDetailResponse,
     ConversationMessageRequest,
     ConversationSummaryResponse,
+    CustomGeminiConfigRequest,
+    CustomGeminiTestRequest,
+    GeminiConfigStatusResponse,
 )
 from app.services.ai_conversation_service import (
     ConversationNotFoundError,
@@ -21,9 +24,52 @@ from app.services.ai_conversation_service import (
     list_conversations,
     send_message_to_conversation,
 )
-from app.services.gemini_service import EDUCATIONAL_DISCLAIMER, GeminiUnavailableError
+from app.services.gemini_service import (
+    EDUCATIONAL_DISCLAIMER,
+    GeminiUnavailableError,
+    check_gemini_connection,
+    clear_user_custom_gemini_key,
+    save_user_custom_gemini_key,
+)
 
 router = APIRouter(prefix="/api/ai", tags=["AI Assistant"])
+
+
+@router.put("/config/gemini", response_model=GeminiConfigStatusResponse)
+def save_custom_gemini_config(
+    payload: CustomGeminiConfigRequest,
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_database),
+):
+    try:
+        return save_user_custom_gemini_key(
+            db=db, user_id=current_user["id"], api_key=payload.api_key
+        )
+    except GeminiUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+
+
+@router.post("/config/gemini/test", response_model=GeminiConfigStatusResponse)
+def test_custom_gemini_config(
+    payload: CustomGeminiTestRequest,
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_database),
+):
+    return check_gemini_connection(
+        db=db,
+        user_id=current_user["id"],
+        override_api_key=payload.api_key,
+    )
+
+
+@router.delete("/config/gemini", response_model=GeminiConfigStatusResponse)
+def clear_custom_gemini_config(
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_database),
+):
+    return clear_user_custom_gemini_key(db=db, user_id=current_user["id"])
 
 
 @router.get("/conversations", response_model=List[ConversationSummaryResponse])

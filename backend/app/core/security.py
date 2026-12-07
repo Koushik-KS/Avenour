@@ -1,7 +1,10 @@
+import base64
 from datetime import datetime, timedelta, timezone
+import hashlib
 from typing import Any, Dict, Optional
 
 import bcrypt
+from cryptography.fernet import Fernet, InvalidToken
 import jwt
 from bson import ObjectId
 from bson.errors import InvalidId
@@ -98,11 +101,29 @@ def _extract_token(request: Request) -> Optional[str]:
     return None
 
 
+def _get_fernet() -> Fernet:
+    digest = hashlib.sha256(settings.jwt_secret.encode("utf-8")).digest()
+    return Fernet(base64.urlsafe_b64encode(digest))
+
+
+def encrypt_secret(plain_text: str) -> str:
+    return _get_fernet().encrypt(plain_text.encode("utf-8")).decode("utf-8")
+
+
+def decrypt_secret(cipher_text: Optional[str]) -> Optional[str]:
+    if not cipher_text:
+        return None
+    try:
+        return _get_fernet().decrypt(cipher_text.encode("utf-8")).decode("utf-8")
+    except (InvalidToken, ValueError):
+        return None
+
+
 def get_current_user(
     request: Request,
     db: Database = Depends(get_database),
 ) -> Dict[str, Any]:
-    """Verify JWT and return the authenticated user document (without password_hash)."""
+    """Verify JWT and return the authenticated user document (excluding sensitive fields)."""
     token = _extract_token(request)
     if not token:
         raise HTTPException(
@@ -126,10 +147,34 @@ def get_current_user(
             detail="Invalid user identifier in token.",
         ) from exc
 
-    user_doc = db["users"].find_one({"_id": oid}, {"password_hash": 0})
+    user_doc = db["users"].find_one(
+        {"_id": oid},
+        {"password_hash": 0, "custom_gemini_api_key_enc": 0},
+    )
     if not user_doc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authenticated user account no longer exists.",
         )
     return serialize_doc(user_doc)
+
+
+def get_optional_user_id(request: Request, db: Database) -> Optional[str]:
+    """Return authenticated user_id if a valid session token is present, else None."""
+    token = _extract_token(request)
+    if not token:
+        return None
+    try:
+        payload = jwt.decode(
+            token,
+            settings.jwt_secret,
+            algorithms=[settings.jwt_algorithm],
+        )
+        user_id = payload.get("sub")
+        if not user_id:
+            return None
+        oid = ObjectId(user_id)
+        doc = db["users"].find_one({"_id": oid}, {"_id": 1})
+        return str(doc["_id"]) if doc else None
+    except (jwt.PyJWTError, InvalidId):
+        return None

@@ -1,9 +1,15 @@
+from datetime import datetime, timezone
 import json
 from typing import Any, Dict, List, Optional
+from bson import ObjectId
+from bson.errors import InvalidId
 from google import genai
 from google.genai import types
+from pymongo.database import Database
 
 from app.core.config import settings
+from app.core.security import decrypt_secret, encrypt_secret
+from app.schemas.lifestyle import FoodImageAnalysisResponse
 
 
 EDUCATIONAL_DISCLAIMER = (
@@ -17,17 +23,209 @@ class GeminiUnavailableError(Exception):
     """Raised when Gemini cannot be reached or is not configured."""
 
 
-def is_gemini_configured() -> bool:
+def _is_env_gemini_configured() -> bool:
     api_key = (settings.gemini_api_key or "").strip()
     return bool(api_key and api_key != "your_gemini_api_key")
 
 
-def _get_client() -> genai.Client:
-    if not is_gemini_configured():
+def is_gemini_configured(
+    db: Optional[Database] = None, user_id: Optional[str] = None
+) -> bool:
+    return resolve_gemini_api_key(db=db, user_id=user_id)["configured"]
+
+
+def resolve_gemini_api_key(
+    db: Optional[Database] = None,
+    user_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Resolve active Gemini API key using priority:
+    1. Authenticated user's custom Gemini API key (decrypted from MongoDB).
+    2. Backend GEMINI_API_KEY environment configuration.
+    """
+    if db is not None and user_id:
+        try:
+            oid = ObjectId(user_id)
+            doc = db["users"].find_one(
+                {"_id": oid}, {"custom_gemini_api_key_enc": 1}
+            )
+            if doc and doc.get("custom_gemini_api_key_enc"):
+                custom_key = decrypt_secret(doc["custom_gemini_api_key_enc"])
+                if custom_key and custom_key.strip():
+                    return {
+                        "api_key": custom_key.strip(),
+                        "source": "Custom API Key",
+                        "has_custom_key": True,
+                        "configured": True,
+                    }
+        except InvalidId:
+            pass
+
+    if _is_env_gemini_configured():
+        return {
+            "api_key": settings.gemini_api_key.strip(),
+            "source": "Backend Environment API Key",
+            "has_custom_key": False,
+            "configured": True,
+        }
+
+    return {
+        "api_key": None,
+        "source": "Not Configured",
+        "has_custom_key": False,
+        "configured": False,
+    }
+
+
+def _sanitize_gemini_error(exc: Exception, active_model: Optional[str]) -> str:
+    msg = str(exc).lower()
+    if (
+        "401" in msg
+        or "403" in msg
+        or "unauthenticated" in msg
+        or "api key not valid" in msg
+        or "permission_denied" in msg
+        or "access_token_type_unsupported" in msg
+    ):
+        return "Gemini API authentication failed. Please verify your Gemini API key."
+    if "404" in msg or "not found" in msg:
+        return f"Configured Gemini model '{active_model}' was not found."
+    if "429" in msg or "quota" in msg or "resource_exhausted" in msg:
+        return "Gemini API quota or rate limit exceeded. Please try again later."
+    return "Unable to reach the Gemini API service right now."
+
+
+def validate_gemini_api_key(api_key: str) -> Dict[str, Any]:
+    """Validate a candidate Gemini API key with a real Gemini API call."""
+    cleaned = (api_key or "").strip()
+    active_model = (settings.gemini_model or "").strip() or None
+    if not cleaned or cleaned == "your_gemini_api_key":
+        return {
+            "valid": False,
+            "gemini_model": active_model,
+            "error": "Please enter a valid Gemini API key.",
+        }
+    if not active_model:
+        return {
+            "valid": False,
+            "gemini_model": None,
+            "error": "GEMINI_MODEL is not configured in backend/.env.",
+        }
+
+    try:
+        client = genai.Client(api_key=cleaned)
+        client.models.get(model=active_model)
+        return {
+            "valid": True,
+            "gemini_model": active_model,
+            "error": None,
+        }
+    except Exception as exc:
+        return {
+            "valid": False,
+            "gemini_model": active_model,
+            "error": _sanitize_gemini_error(exc, active_model),
+        }
+
+
+def check_gemini_connection(
+    db: Optional[Database] = None,
+    user_id: Optional[str] = None,
+    override_api_key: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Safely verify live Gemini connectivity and active model without exposing secrets."""
+    active_model = (settings.gemini_model or "").strip() or None
+
+    if override_api_key is not None and override_api_key.strip():
+        resolved = resolve_gemini_api_key(db=db, user_id=user_id)
+        validation = validate_gemini_api_key(override_api_key)
+        return {
+            "gemini_configured": True,
+            "gemini_connected": validation["valid"],
+            "gemini_model": validation["gemini_model"],
+            "gemini_source": "Candidate Custom API Key",
+            "has_custom_gemini_key": resolved["has_custom_key"],
+            "gemini_error": validation["error"],
+        }
+
+    resolved = resolve_gemini_api_key(db=db, user_id=user_id)
+    if not resolved["configured"]:
+        return {
+            "gemini_configured": False,
+            "gemini_connected": False,
+            "gemini_model": active_model,
+            "gemini_source": resolved["source"],
+            "has_custom_gemini_key": resolved["has_custom_key"],
+            "gemini_error": "No Gemini API key is configured. Add a custom key or set GEMINI_API_KEY in backend/.env.",
+        }
+
+    validation = validate_gemini_api_key(resolved["api_key"])
+    return {
+        "gemini_configured": True,
+        "gemini_connected": validation["valid"],
+        "gemini_model": validation["gemini_model"],
+        "gemini_source": resolved["source"],
+        "has_custom_gemini_key": resolved["has_custom_key"],
+        "gemini_error": validation["error"],
+    }
+
+
+def save_user_custom_gemini_key(
+    db: Database, user_id: str, api_key: str
+) -> Dict[str, Any]:
+    """Validate via live Gemini request, encrypt, and persist custom API key in MongoDB."""
+    cleaned = (api_key or "").strip()
+    validation = validate_gemini_api_key(cleaned)
+    if not validation["valid"]:
+        raise GeminiUnavailableError(validation["error"])
+
+    encrypted = encrypt_secret(cleaned)
+    db["users"].update_one(
+        {"_id": ObjectId(user_id)},
+        {
+            "$set": {
+                "custom_gemini_api_key_enc": encrypted,
+                "custom_gemini_updated_at": datetime.now(timezone.utc),
+            }
+        },
+    )
+
+    return {
+        "gemini_configured": True,
+        "gemini_connected": True,
+        "gemini_model": validation["gemini_model"],
+        "gemini_source": "Custom API Key",
+        "has_custom_gemini_key": True,
+        "gemini_error": None,
+        "message": "Custom Gemini API key verified and saved securely.",
+    }
+
+
+def clear_user_custom_gemini_key(db: Database, user_id: str) -> Dict[str, Any]:
+    """Remove the user's custom Gemini API key and re-evaluate status via env fallback."""
+    db["users"].update_one(
+        {"_id": ObjectId(user_id)},
+        {
+            "$unset": {
+                "custom_gemini_api_key_enc": "",
+                "custom_gemini_updated_at": "",
+            }
+        },
+    )
+    status_info = check_gemini_connection(db=db, user_id=user_id)
+    status_info["message"] = "Custom Gemini API key removed."
+    return status_info
+
+
+def _get_client(
+    db: Optional[Database] = None, user_id: Optional[str] = None
+) -> genai.Client:
+    resolved = resolve_gemini_api_key(db=db, user_id=user_id)
+    if not resolved["configured"] or not resolved["api_key"]:
         raise GeminiUnavailableError(
-            "GEMINI_API_KEY is not configured in backend/.env. Add a valid Gemini API key to enable AI-generated insights."
+            "Gemini API key is not configured. Save a custom Gemini API key in System Connection Status or set GEMINI_API_KEY in backend/.env."
         )
-    return genai.Client(api_key=settings.gemini_api_key.strip())
+    return genai.Client(api_key=resolved["api_key"])
 
 
 def generate_body_impact_explanation(
@@ -35,9 +233,11 @@ def generate_body_impact_explanation(
     metrics_summary: Dict[str, Any],
     records_count: int,
     date_range_label: str,
+    db: Optional[Database] = None,
+    user_id: Optional[str] = None,
 ) -> str:
     """Use Google GenAI SDK to produce grounded educational body impact insights."""
-    client = _get_client()
+    client = _get_client(db=db, user_id=user_id)
 
     system_instruction = (
         "You are AVENOUR's physiological education assistant. "
@@ -78,16 +278,18 @@ def generate_body_impact_explanation(
         raise
     except Exception as exc:
         raise GeminiUnavailableError(
-            f"Unable to generate Gemini AI insights right now: {str(exc)}"
+            f"Unable to generate Gemini AI insights right now: {_sanitize_gemini_error(exc, settings.gemini_model)}"
         ) from exc
 
 
 def generate_dashboard_insight(
     profile_summary: Dict[str, Any],
     metrics_summary: Dict[str, Any],
+    db: Optional[Database] = None,
+    user_id: Optional[str] = None,
 ) -> str:
     """Generate a concise 2-3 sentence educational insight for the Dashboard."""
-    client = _get_client()
+    client = _get_client(db=db, user_id=user_id)
 
     system_instruction = (
         "You are AVENOUR's lifestyle intelligence assistant. Write a concise 2-3 sentence "
@@ -114,7 +316,9 @@ def generate_dashboard_insight(
     except GeminiUnavailableError:
         raise
     except Exception as exc:
-        raise GeminiUnavailableError(str(exc)) from exc
+        raise GeminiUnavailableError(
+            _sanitize_gemini_error(exc, settings.gemini_model)
+        ) from exc
 
 
 def generate_ai_chat_reply(
@@ -125,9 +329,11 @@ def generate_ai_chat_reply(
     recent_lifestyle_summary: Dict[str, Any],
     measurement_context: Optional[List[Dict[str, Any]]],
     history: List[Dict[str, str]],
+    db: Optional[Database] = None,
+    user_id: Optional[str] = None,
 ) -> str:
     """Generate a contextual educational chat response using Google GenAI SDK."""
-    client = _get_client()
+    client = _get_client(db=db, user_id=user_id)
 
     system_instruction = (
         "You are AVENOUR Assistant, an educational Human Digital Twin and lifestyle physiology guide. "
@@ -180,4 +386,58 @@ def generate_ai_chat_reply(
     except GeminiUnavailableError:
         raise
     except Exception as exc:
-        raise GeminiUnavailableError(f"Gemini AI service error: {str(exc)}") from exc
+        raise GeminiUnavailableError(
+            _sanitize_gemini_error(exc, settings.gemini_model)
+        ) from exc
+
+
+def analyze_food_image_nutrition(
+    image_bytes: bytes,
+    mime_type: str,
+    db: Optional[Database] = None,
+    user_id: Optional[str] = None,
+) -> FoodImageAnalysisResponse:
+    """Analyze a food image via Gemini Vision and return structured AI-estimated nutrition."""
+    client = _get_client(db=db, user_id=user_id)
+
+    system_instruction = (
+        "You are AVENOUR's nutritional image estimation assistant. "
+        "Inspect the provided image carefully. "
+        "1) If there is no recognizable food or beverage, set is_food_detected=false, "
+        "leave numeric nutrition estimates null, and explain why in estimation_notes. "
+        "2) If food is visible, identify each distinct food item separately in items[] "
+        "and provide a combined meal summary in summary_food_name and estimated_serving_quantity. "
+        "3) Provide visual rough estimates only for calories (kcal), protein (g), carbs (g), and fat (g). "
+        "4) Never claim exact gram weights or laboratory accuracy; explain visual estimation limitations "
+        "(such as hidden cooking oils, sauces, or density) in estimation_notes. "
+        "5) Never use emojis."
+    )
+
+    try:
+        response = client.models.generate_content(
+            model=settings.gemini_model,
+            contents=[
+                types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
+                "Identify the visible food item(s), estimate approximate serving quantities, "
+                "and estimate calories (kcal), protein (g), carbohydrates (g), and fat (g).",
+            ],
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                response_mime_type="application/json",
+                response_schema=FoodImageAnalysisResponse,
+                temperature=0.2,
+            ),
+        )
+        raw_text = (response.text or "").strip()
+        if not raw_text:
+            raise GeminiUnavailableError("Gemini returned an empty food analysis response.")
+
+        parsed = FoodImageAnalysisResponse.model_validate_json(raw_text)
+        parsed.ai_estimated = True
+        return parsed
+    except GeminiUnavailableError:
+        raise
+    except Exception as exc:
+        raise GeminiUnavailableError(
+            _sanitize_gemini_error(exc, settings.gemini_model)
+        ) from exc

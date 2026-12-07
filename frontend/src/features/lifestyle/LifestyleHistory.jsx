@@ -1,10 +1,42 @@
-import { FiCalendar, FiClock, FiEdit2, FiTrash2 } from "react-icons/fi";
+import {
+  FiCalendar,
+  FiClock,
+  FiCpu,
+  FiEdit2,
+  FiEdit3,
+  FiTrash2,
+} from "react-icons/fi";
 import { EmptyState } from "../../components/common/StateFeedback";
 import {
   formatLabel,
   formatMinutesToHours,
   LIFESTYLE_CATEGORIES,
 } from "../../utils/formatters";
+
+function NutritionSourceBadge({ source }) {
+  if (!source) return null;
+  if (source === "ai_estimated") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full border border-cyan-500/35 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-medium text-cyan-300">
+        <FiCpu className="h-2.5 w-2.5" />
+        AI-Estimated
+      </span>
+    );
+  }
+  if (source === "ai_corrected") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-200">
+        <FiEdit3 className="h-2.5 w-2.5" />
+        AI-Estimated (Corrected)
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center rounded-full border border-slate-700 bg-charcoal-900 px-2 py-0.5 text-[10px] font-medium text-slate-400">
+      Manual
+    </span>
+  );
+}
 
 export function LifestyleHistory({
   records,
@@ -43,8 +75,16 @@ export function LifestyleHistory({
       ) : (
         <div className="space-y-3">
           {records.map((rec) => {
+            const nutritionSource =
+              rec.category === "nutrition"
+                ? rec.values?.nutrition_source || "manual"
+                : null;
             const entries = Object.entries(rec.values || {}).filter(
-              ([, v]) => v !== null && v !== undefined && v !== ""
+              ([k, v]) =>
+                k !== "nutrition_source" &&
+                v !== null &&
+                v !== undefined &&
+                v !== ""
             );
             return (
               <div
@@ -56,6 +96,7 @@ export function LifestyleHistory({
                     <span className="rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-cyan-300">
                       {formatLabel(rec.category)}
                     </span>
+                    <NutritionSourceBadge source={nutritionSource} />
                     <span className="inline-flex items-center gap-1.5 text-xs text-slate-300">
                       <FiClock className="h-3.5 w-3.5 text-slate-400" />
                       {rec.recorded_at?.replace("T", " ")}

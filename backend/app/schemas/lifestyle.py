@@ -1,6 +1,6 @@
 from datetime import datetime
 import re
-from typing import Any, Dict, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 
@@ -15,6 +15,30 @@ LifestyleCategory = Literal[
     "wellness",
 ]
 
+NutritionSource = Literal["manual", "ai_estimated", "ai_corrected"]
+
+
+class ScannedFoodItem(BaseModel):
+    food_name: str
+    estimated_serving_quantity: str
+    estimated_calories: Optional[float] = Field(default=None, ge=0, le=10000)
+    estimated_protein_g: Optional[float] = Field(default=None, ge=0, le=1000)
+    estimated_carbs_g: Optional[float] = Field(default=None, ge=0, le=1500)
+    estimated_fat_g: Optional[float] = Field(default=None, ge=0, le=1000)
+
+
+class FoodImageAnalysisResponse(BaseModel):
+    is_food_detected: bool
+    summary_food_name: str
+    estimated_serving_quantity: str
+    estimated_calories: Optional[float] = None
+    estimated_protein_g: Optional[float] = None
+    estimated_carbs_g: Optional[float] = None
+    estimated_fat_g: Optional[float] = None
+    items: List[ScannedFoodItem] = Field(default_factory=list)
+    estimation_notes: str
+    ai_estimated: bool = True
+
 
 def _validate_category_values(category: str, values: Dict[str, Any]) -> Dict[str, Any]:
     if not isinstance(values, dict):
@@ -24,12 +48,17 @@ def _validate_category_values(category: str, values: Dict[str, Any]) -> Dict[str
         food = str(values.get("food_name") or "").strip()
         qty = str(values.get("quantity") or "").strip()
         meal_type = str(values.get("meal_type") or "meal").strip().lower()
+        nutrition_source = str(values.get("nutrition_source") or "manual").strip().lower()
         if not food:
             raise ValueError("Food name is required for nutrition records.")
         if not qty:
             raise ValueError("Quantity is required for nutrition records.")
         if meal_type not in {"breakfast", "lunch", "dinner", "snack", "meal"}:
             raise ValueError("meal_type must be breakfast, lunch, dinner, snack, or meal.")
+        if nutrition_source not in {"manual", "ai_estimated", "ai_corrected"}:
+            raise ValueError(
+                "nutrition_source must be manual, ai_estimated, or ai_corrected."
+            )
         cleaned = {
             "meal_type": meal_type,
             "food_name": food,
@@ -38,6 +67,7 @@ def _validate_category_values(category: str, values: Dict[str, Any]) -> Dict[str
             "protein_g": _opt_nonneg_float(values.get("protein_g"), "protein_g", 1000),
             "carbs_g": _opt_nonneg_float(values.get("carbs_g"), "carbs_g", 1500),
             "fat_g": _opt_nonneg_float(values.get("fat_g"), "fat_g", 1000),
+            "nutrition_source": nutrition_source,
         }
         return cleaned
 
