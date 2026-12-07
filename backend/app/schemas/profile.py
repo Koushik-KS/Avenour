@@ -1,6 +1,10 @@
 from datetime import datetime
+import re
 from typing import Literal, Optional
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+
+DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 class PersonalInfo(BaseModel):
@@ -46,7 +50,6 @@ class ProfileSettings(BaseModel):
 
 
 class ProfileUpsertRequest(BaseModel):
-    user_id: str = Field(default="default-user", min_length=1, max_length=64)
     personal_info: PersonalInfo
     body_baseline: BodyBaseline = Field(default_factory=BodyBaseline)
     lifestyle_baseline: LifestyleBaseline = Field(default_factory=LifestyleBaseline)
@@ -56,6 +59,7 @@ class ProfileUpsertRequest(BaseModel):
 class ProfileResponse(BaseModel):
     id: Optional[str] = None
     user_id: str
+    email: Optional[EmailStr] = None
     exists: bool = True
     personal_info: PersonalInfo
     body_baseline: BodyBaseline
@@ -65,6 +69,52 @@ class ProfileResponse(BaseModel):
     updated_at: Optional[datetime] = None
 
 
+class MeasurementCreateRequest(BaseModel):
+    recorded_at: str = Field(..., description="YYYY-MM-DD")
+    weight: Optional[float] = Field(default=None, gt=0, le=500)
+    height: Optional[float] = Field(default=None, gt=0, le=300)
+    target_weight: Optional[float] = Field(default=None, gt=0, le=500)
+    waist_cm: Optional[float] = Field(default=None, gt=0, le=300)
+    chest_cm: Optional[float] = Field(default=None, gt=0, le=300)
+    arm_cm: Optional[float] = Field(default=None, gt=0, le=150)
+    thigh_cm: Optional[float] = Field(default=None, gt=0, le=200)
+    notes: Optional[str] = Field(default=None, max_length=500)
+    measurement_units: Literal["metric", "imperial"] = "metric"
+
+    @field_validator("recorded_at")
+    @classmethod
+    def validate_date(cls, value: str) -> str:
+        date_part = value[:10]
+        if not DATE_PATTERN.match(date_part):
+            raise ValueError("recorded_at must start with YYYY-MM-DD")
+        datetime.strptime(date_part, "%Y-%m-%d")
+        return date_part
+
+
+class MeasurementUpdateRequest(BaseModel):
+    recorded_at: Optional[str] = None
+    weight: Optional[float] = Field(default=None, gt=0, le=500)
+    height: Optional[float] = Field(default=None, gt=0, le=300)
+    target_weight: Optional[float] = Field(default=None, gt=0, le=500)
+    waist_cm: Optional[float] = Field(default=None, gt=0, le=300)
+    chest_cm: Optional[float] = Field(default=None, gt=0, le=300)
+    arm_cm: Optional[float] = Field(default=None, gt=0, le=150)
+    thigh_cm: Optional[float] = Field(default=None, gt=0, le=200)
+    notes: Optional[str] = Field(default=None, max_length=500)
+    measurement_units: Optional[Literal["metric", "imperial"]] = None
+
+    @field_validator("recorded_at")
+    @classmethod
+    def validate_date(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return value
+        date_part = value[:10]
+        if not DATE_PATTERN.match(date_part):
+            raise ValueError("recorded_at must start with YYYY-MM-DD")
+        datetime.strptime(date_part, "%Y-%m-%d")
+        return date_part
+
+
 class MeasurementPoint(BaseModel):
     id: str
     user_id: str
@@ -72,4 +122,9 @@ class MeasurementPoint(BaseModel):
     weight: Optional[float] = None
     height: Optional[float] = None
     target_weight: Optional[float] = None
+    waist_cm: Optional[float] = None
+    chest_cm: Optional[float] = None
+    arm_cm: Optional[float] = None
+    thigh_cm: Optional[float] = None
+    notes: Optional[str] = None
     measurement_units: Literal["metric", "imperial"] = "metric"

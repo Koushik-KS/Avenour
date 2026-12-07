@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   FiAlertCircle,
   FiCpu,
@@ -6,17 +6,18 @@ import {
   FiMaximize2,
   FiMessageSquare,
   FiMinimize2,
+  FiPlus,
   FiRefreshCw,
   FiSend,
   FiX,
 } from "react-icons/fi";
-import { useAvenour } from "../../context/AvenourContext";
+import { Link } from "react-router-dom";
 import { avenourApi, extractApiError } from "../../services/api";
 
 export function FloatingAIAssistant({ pageTitle, pagePath }) {
-  const { userId } = useAvenour();
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
+  const [conversationId, setConversationId] = useState(null);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -30,17 +31,19 @@ export function FloatingAIAssistant({ pageTitle, pagePath }) {
     }
   }, [messages, isOpen, isMinimized, isLoading]);
 
+  const startFreshChat = () => {
+    setConversationId(null);
+    setMessages([]);
+    setError(null);
+    setLastFailedPrompt(null);
+  };
+
   const sendMessage = async (textToSend) => {
     const trimmed = textToSend.trim();
     if (!trimmed || isLoading) return;
 
     setError(null);
     setLastFailedPrompt(null);
-
-    const historySnapshot = messages.map((m) => ({
-      role: m.role,
-      content: m.content,
-    }));
 
     const userMsg = {
       id: `user-${Date.now()}`,
@@ -54,12 +57,15 @@ export function FloatingAIAssistant({ pageTitle, pagePath }) {
 
     try {
       const data = await avenourApi.sendAiChat({
-        user_id: userId,
         message: trimmed,
         page_context: pageTitle,
         page_path: pagePath,
-        history: historySnapshot,
+        conversation_id: conversationId,
       });
+
+      if (data.conversation_id) {
+        setConversationId(data.conversation_id);
+      }
 
       setMessages((prev) => [
         ...prev,
@@ -67,7 +73,6 @@ export function FloatingAIAssistant({ pageTitle, pagePath }) {
           id: `assistant-${Date.now()}`,
           role: "assistant",
           content: data.reply,
-          contextUsed: data.context_used,
           disclaimer: data.disclaimer,
         },
       ]);
@@ -86,7 +91,6 @@ export function FloatingAIAssistant({ pageTitle, pagePath }) {
 
   const handleRetry = () => {
     if (!lastFailedPrompt || isLoading) return;
-    // Remove the failed user message duplicate before resending cleanly
     setMessages((prev) => prev.slice(0, -1));
     sendMessage(lastFailedPrompt);
   };
@@ -114,7 +118,6 @@ export function FloatingAIAssistant({ pageTitle, pagePath }) {
         isMinimized ? "w-80" : "h-[520px] w-[calc(100vw-2.5rem)] sm:w-96"
       }`}
     >
-      {/* Header */}
       <div className="flex items-center justify-between border-b border-slate-800 bg-charcoal-950/80 px-4 py-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-cyan-500/40 bg-cyan-500/15 text-cyan-400">
@@ -128,6 +131,15 @@ export function FloatingAIAssistant({ pageTitle, pagePath }) {
           </div>
         </div>
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={startFreshChat}
+            title="New conversation"
+            aria-label="Start new conversation"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-charcoal-800 hover:text-cyan-300"
+          >
+            <FiPlus className="h-4 w-4" />
+          </button>
           <button
             type="button"
             onClick={() => setIsMinimized((prev) => !prev)}
@@ -153,35 +165,24 @@ export function FloatingAIAssistant({ pageTitle, pagePath }) {
 
       {!isMinimized && (
         <>
-          {/* Chat Messages */}
           <div className="flex-1 space-y-3 overflow-y-auto p-4 text-sm">
             {messages.length === 0 && (
               <div className="rounded-xl border border-slate-800 bg-charcoal-950/60 p-4 text-xs leading-relaxed text-slate-300 space-y-2">
                 <p className="font-semibold text-cyan-300">
-                  Contextual Educational Assistant
+                  Saved Personal Context Assistant
                 </p>
                 <p>
-                  Ask questions about your saved lifestyle logs, body systems, or
-                  what you are viewing on <span className="text-white font-medium">{pageTitle}</span>.
+                  Ask about your logged records, body systems, or{" "}
+                  <span className="text-white font-medium">{pageTitle}</span>.
+                  Conversations are saved to your account history.
                 </p>
-                <p className="text-slate-400">
-                  Provides educational physiology insights only, not medical diagnoses.
-                </p>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {[
-                    "How do my logged habits relate to energy?",
-                    "Explain this page based on my records",
-                  ].map((prompt) => (
-                    <button
-                      key={prompt}
-                      type="button"
-                      onClick={() => sendMessage(prompt)}
-                      className="rounded-lg border border-slate-700/80 bg-charcoal-800 px-2.5 py-1 text-[11px] text-slate-300 hover:border-cyan-500/50 hover:text-cyan-300 transition"
-                    >
-                      {prompt}
-                    </button>
-                  ))}
-                </div>
+                <Link
+                  to="/ai-assistant"
+                  onClick={() => setIsOpen(false)}
+                  className="inline-block text-[11px] font-medium text-cyan-400 hover:underline"
+                >
+                  Open Full Conversation History
+                </Link>
               </div>
             )}
 
@@ -237,7 +238,6 @@ export function FloatingAIAssistant({ pageTitle, pagePath }) {
             <div ref={endRef} />
           </div>
 
-          {/* Input */}
           <form
             onSubmit={handleSubmit}
             className="border-t border-slate-800 bg-charcoal-950/80 p-3"

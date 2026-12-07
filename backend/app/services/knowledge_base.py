@@ -3,30 +3,6 @@ from typing import Any, Dict, List
 
 BODY_SYSTEMS: List[Dict[str, Any]] = [
     {
-        "id": "muscular",
-        "name": "Muscular System",
-        "accent": "red",
-        "basic_function": (
-            "Generates force for movement, maintains posture and joint stability, "
-            "and supports metabolic energy use during physical activity."
-        ),
-        "related_lifestyle_factors": [
-            "Physical activity duration and intensity",
-            "Daily protein intake and total energy availability",
-            "Movement volume (steps and active minutes)",
-            "Prolonged sitting duration",
-            "Sleep duration for neuromuscular recovery",
-        ],
-        "educational_explanation": (
-            "Skeletal muscle fibers adapt to mechanical loading through muscle protein "
-            "turnover and neuromuscular coordination. Regular resistance or aerobic movement "
-            "stimulates cellular energy pathways, while adequate dietary protein and sleep "
-            "support tissue repair. Prolonged uninterrupted sitting reduces muscular contractile "
-            "activity in the lower body."
-        ),
-        "related_body_regions": ["upper_limbs", "core_torso", "lower_limbs", "neck_shoulders"],
-    },
-    {
         "id": "cardiovascular",
         "name": "Cardiovascular System",
         "accent": "red",
@@ -67,9 +43,8 @@ BODY_SYSTEMS: List[Dict[str, Any]] = [
         "educational_explanation": (
             "Ventilation rate and tidal volume scale dynamically with physical exertion to match "
             "muscular oxygen demand. Aerobic activities train respiratory muscle endurance and "
-            "oxygen-delivery efficiency. Conversely, high acute stress often correlates with "
-            "shallower thoracic breathing, while slumped sitting can mechanically restrict full "
-            "diaphragmatic excursion."
+            "oxygen-delivery efficiency. High acute stress often coincides with shallower thoracic "
+            "breathing, while slumped posture can restrict diaphragmatic movement."
         ),
         "related_body_regions": ["chest_thorax", "neck_shoulders"],
     },
@@ -84,40 +59,17 @@ BODY_SYSTEMS: List[Dict[str, Any]] = [
         "related_lifestyle_factors": [
             "Meal timing, portion size, and food composition",
             "Calories, protein, carbohydrates, and dietary fat",
-            "Water intake",
+            "Daily hydration volume",
             "Light post-meal movement and daily steps",
             "Stress levels and sleep consistency",
         ],
         "educational_explanation": (
             "Digestion and nutrient absorption rely on coordinated smooth-muscle motility, "
-            "enzyme secretion, and adequate hydration. Balanced meals distribute energy steady "
-            "across the day, while water assists luminal transit. Light walking supports "
-            "gastrointestinal motility, whereas elevated psychological stress can alter gut-brain "
-            "signaling."
+            "enzyme secretion, and adequate hydration. Balanced meals distribute energy steadily "
+            "across the day, while fluid intake supports luminal transit. Light walking assists "
+            "gastrointestinal motility, whereas elevated stress can alter gut-brain signaling."
         ),
         "related_body_regions": ["abdomen_core"],
-    },
-    {
-        "id": "skeletal",
-        "name": "Skeletal System",
-        "accent": "cyan",
-        "basic_function": (
-            "Provides structural framework, protects vital organs, anchors muscles for leverage, "
-            "and serves as a mineral reservoir."
-        ),
-        "related_lifestyle_factors": [
-            "Weight-bearing physical activity and steps",
-            "Prolonged sitting posture and spinal loading",
-            "Overall nutrition and protein/energy adequacy",
-            "Body weight load distribution",
-        ],
-        "educational_explanation": (
-            "Bone tissue responds continuously to mechanical strain through remodeling processes. "
-            "Weight-bearing movement such as walking, running, or resistance training places "
-            "healthy mechanical signals on the skeleton, particularly in the spine and lower "
-            "limbs. Prolonged static sitting alters spinal alignment and hip flexor tension."
-        ),
-        "related_body_regions": ["spine_back", "chest_thorax", "lower_limbs", "upper_limbs"],
     },
     {
         "id": "nervous",
@@ -136,10 +88,104 @@ BODY_SYSTEMS: List[Dict[str, Any]] = [
         "educational_explanation": (
             "The central and autonomic nervous systems integrate sleep-wake cycles, cognitive "
             "load, and physical exertion. Sufficient restorative sleep supports memory "
-            "consolidation, reaction speed, and emotional regulation. Regular movement promotes "
-            "neurotransmitter balance and helps modulate autonomic stress arousal."
+            "consolidation, reaction speed, and emotional regulation. Regular movement helps "
+            "modulate autonomic stress arousal."
         ),
         "related_body_regions": ["head_brain", "spine_back", "neck_shoulders"],
+    },
+    {
+        "id": "musculoskeletal",
+        "name": "Musculoskeletal System",
+        "accent": "red",
+        "basic_function": (
+            "Combines bones, joints, tendons, and skeletal muscles to produce movement, "
+            "maintain posture, protect vital organs, and drive mechanical loading."
+        ),
+        "related_lifestyle_factors": [
+            "Weight-bearing and resistance physical activity",
+            "Daily protein intake and total energy availability",
+            "Daily step volume and prolonged sitting posture",
+            "Sleep duration for neuromuscular and tissue recovery",
+        ],
+        "educational_explanation": (
+            "Muscle fibers adapt to loading through protein turnover and neuromuscular recruitment, "
+            "while bone tissue responds to cyclical mechanical strain through remodeling. Adequate "
+            "dietary protein and sleep support repair, whereas prolonged static sitting increases "
+            "postural stiffness and reduces lower-limb muscle engagement."
+        ),
+        "related_body_regions": [
+            "spine_back",
+            "upper_limbs",
+            "hands",
+            "lower_limbs",
+            "feet",
+            "neck_shoulders",
+        ],
+    },
+    {
+        "id": "endocrine",
+        "name": "Endocrine System",
+        "accent": "cyan",
+        "basic_function": (
+            "Regulates metabolism, circadian rhythms, energy balance, stress signaling, and "
+            "tissue recovery through hormone secretion."
+        ),
+        "related_lifestyle_factors": [
+            "Sleep duration and circadian timing consistency",
+            "Meal timing and macronutrient balance",
+            "Chronic perceived stress levels",
+            "Regular physical activity",
+        ],
+        "educational_explanation": (
+            "Endocrine signaling coordinates cortisol, insulin, thyroid, and growth-related "
+            "pathways with daily light-dark, eating, and movement cycles. Short sleep and sustained "
+            "stress are generally associated with altered appetite and stress-hormone rhythms, while "
+            "regular physical movement supports metabolic insulin sensitivity."
+        ),
+        "related_body_regions": ["head_brain", "neck_shoulders", "abdomen_core"],
+    },
+    {
+        "id": "immune",
+        "name": "Immune System",
+        "accent": "cyan",
+        "basic_function": (
+            "Defends tissues against pathogens, manages inflammation resolution, and coordinates "
+            "cellular repair after physiological strain."
+        ),
+        "related_lifestyle_factors": [
+            "Consistent adequate sleep duration",
+            "Moderate physical activity without chronic overtraining",
+            "Balanced nutrition and hydration",
+            "Stress management and recovery habits",
+        ],
+        "educational_explanation": (
+            "Immune surveillance relies on adequate sleep, energy availability, and balanced "
+            "autonomic recovery. General physiological research associates regular moderate exercise "
+            "and sufficient sleep with supportive immune regulation, while prolonged sleep loss or "
+            "chronic high stress can strain recovery capacity."
+        ),
+        "related_body_regions": ["chest_thorax", "abdomen_core", "neck_shoulders"],
+    },
+    {
+        "id": "integumentary",
+        "name": "Integumentary System",
+        "accent": "red",
+        "basic_function": (
+            "Forms the protective outer barrier of skin, hair, and nails while regulating body "
+            "temperature via sweat and cutaneous blood flow."
+        ),
+        "related_lifestyle_factors": [
+            "Daily hydration and fluid replacement",
+            "Physical activity and thermoregulatory sweating",
+            "Nutrient sufficiency and sleep recovery",
+            "Perceived stress levels",
+        ],
+        "educational_explanation": (
+            "Skin barrier integrity and thermoregulation depend on adequate hydration, peripheral "
+            "circulation, and cellular turnover during rest. Sweating during physical activity "
+            "dissipates heat and increases fluid replacement needs."
+        ),
+        "related_body_regions": ["head_brain", "upper_limbs", "hands", "lower_limbs", "feet"],
     },
 ]
 
@@ -147,51 +193,65 @@ BODY_REGIONS: List[Dict[str, Any]] = [
     {
         "id": "head_brain",
         "name": "Head & Cranial Region",
-        "primary_systems": ["nervous", "cardiovascular"],
-        "summary": "Central command for cognitive focus, sleep-wake regulation, sensory processing, and autonomic control.",
+        "primary_systems": ["nervous", "endocrine", "cardiovascular", "integumentary"],
+        "summary": "Central command for cognitive focus, sleep-wake circadian signaling, sensory processing, and autonomic control.",
         "relevant_factors": ["Sleep duration & quality", "Focus level", "Stress level", "Hydration"],
     },
     {
         "id": "neck_shoulders",
         "name": "Neck & Shoulders",
-        "primary_systems": ["muscular", "nervous", "respiratory"],
-        "summary": "Supports cervical posture, upper-limb stabilization, and accessory breathing muscles.",
-        "relevant_factors": ["Sitting duration", "Occupation posture", "Stress tension", "Upper-body activity"],
+        "primary_systems": ["musculoskeletal", "nervous", "respiratory", "endocrine", "immune"],
+        "summary": "Supports cervical posture, upper-limb stabilization, thyroid/lymphatic structures, and accessory breathing muscles.",
+        "relevant_factors": ["Sitting posture", "Occupation type", "Stress tension", "Upper-body activity"],
     },
     {
         "id": "chest_thorax",
         "name": "Chest & Thorax",
-        "primary_systems": ["cardiovascular", "respiratory", "skeletal"],
+        "primary_systems": ["cardiovascular", "respiratory", "immune", "musculoskeletal"],
         "summary": "Houses the heart and lungs within the protective rib cage, driving oxygen transport and circulation.",
         "relevant_factors": ["Aerobic activity", "Exercise intensity", "Sitting posture", "Stress & breathing"],
     },
     {
         "id": "abdomen_core",
         "name": "Abdomen & Digestive Core",
-        "primary_systems": ["digestive", "muscular"],
-        "summary": "Coordinates nutrient breakdown, hydration absorption, and core trunk stabilization.",
+        "primary_systems": ["digestive", "endocrine", "immune", "musculoskeletal"],
+        "summary": "Coordinates nutrient breakdown, hydration absorption, metabolic regulation, and core trunk stabilization.",
         "relevant_factors": ["Meal composition & timing", "Water intake", "Core movement", "Stress levels"],
     },
     {
         "id": "spine_back",
         "name": "Spine & Posterior Chain",
-        "primary_systems": ["skeletal", "nervous", "muscular"],
+        "primary_systems": ["musculoskeletal", "nervous"],
         "summary": "Central structural axis protecting the spinal cord while transmitting loads during sitting and movement.",
-        "relevant_factors": ["Sitting duration", "Daily steps", "Physical activity", "Sleep posture"],
+        "relevant_factors": ["Sitting duration", "Daily steps", "Physical activity", "Sleep recovery"],
     },
     {
         "id": "upper_limbs",
         "name": "Upper Limbs & Arms",
-        "primary_systems": ["muscular", "skeletal", "cardiovascular"],
+        "primary_systems": ["musculoskeletal", "cardiovascular", "integumentary"],
         "summary": "Enables functional reach, lifting, resistance loading, and peripheral circulation.",
         "relevant_factors": ["Resistance or sports activity", "Protein intake", "Movement breaks"],
     },
     {
+        "id": "hands",
+        "name": "Hands & Wrists",
+        "primary_systems": ["musculoskeletal", "nervous", "integumentary"],
+        "summary": "Fine motor dexterity, grip strength, and tactile sensory feedback.",
+        "relevant_factors": ["Desk ergonomics", "Grip/resistance training", "Hydration"],
+    },
+    {
         "id": "lower_limbs",
         "name": "Lower Limbs & Legs",
-        "primary_systems": ["muscular", "skeletal", "cardiovascular"],
+        "primary_systems": ["musculoskeletal", "cardiovascular", "integumentary"],
         "summary": "Primary locomotor engine driving weight-bearing movement, balance, and venous blood return.",
-        "relevant_factors": ["Daily steps", "Active minutes", "Prolonged sitting", "Running/walking/cycling"],
+        "relevant_factors": ["Daily steps", "Active minutes", "Prolonged sitting", "Walking/running/cycling"],
+    },
+    {
+        "id": "feet",
+        "name": "Feet & Ankles",
+        "primary_systems": ["musculoskeletal", "nervous", "integumentary"],
+        "summary": "Weight-bearing foundation supporting balance, gait mechanics, and proprioception.",
+        "relevant_factors": ["Daily step volume", "Standing/walking habits", "Footwear & mobility"],
     },
 ]
 
@@ -210,6 +270,10 @@ CAUSE_EFFECT_CHAINS: List[Dict[str, Any]] = [
             "Lower daytime cognitive focus, heightened perceived stress sensitivity, and "
             "slower neuromuscular reaction readiness."
         ),
+        "long_term_relationship": (
+            "Chronic short sleep patterns are associated in population research with persistent "
+            "fatigue, altered endocrine recovery signaling, and reduced immune resilience."
+        ),
         "general_evidence_note": (
             "Established sleep physiology links short or low-quality sleep with reduced next-day "
             "alertness across populations; individual sensitivity varies."
@@ -227,28 +291,36 @@ CAUSE_EFFECT_CHAINS: List[Dict[str, Any]] = [
         "related_system_id": "cardiovascular",
         "related_system_name": "Cardiovascular System",
         "possible_effect": (
-            "Supports aerobic endurance, vascular responsiveness, and efficient oxygen delivery "
-            "during daily tasks."
+            "Supports daytime energy, vascular responsiveness, and efficient oxygen delivery "
+            "during routine tasks."
+        ),
+        "long_term_relationship": (
+            "Sustained weekly aerobic and resistance training over months is linked with "
+            "favorable cardiorespiratory endurance and musculoskeletal conditioning."
         ),
         "general_evidence_note": (
-            "General exercise science associates consistent aerobic training with favorable "
+            "General exercise science associates consistent physical activity with favorable "
             "cardiorespiratory conditioning over weeks to months."
         ),
         "metric_key": "avg_active_minutes",
     },
     {
         "id": "prolonged_sitting_load",
-        "factor_key": "sitting",
+        "factor_key": "movement",
         "lifestyle_factor": "Prolonged Uninterrupted Sitting",
         "physiological_process": (
             "Extended static posture reduces lower-limb muscle pump activity and sustains "
             "flexion load across lumbar and cervical structures."
         ),
-        "related_system_id": "skeletal",
-        "related_system_name": "Skeletal System",
+        "related_system_id": "musculoskeletal",
+        "related_system_name": "Musculoskeletal System",
         "possible_effect": (
-            "May contribute to postural stiffness, reduced lower-body circulation, and lower "
-            "daily non-exercise energy expenditure."
+            "May coincide with neck/back stiffness, sluggish lower-body circulation, and lower "
+            "non-exercise energy expenditure."
+        ),
+        "long_term_relationship": (
+            "Habitual high sitting without movement breaks is correlated with postural strain "
+            "and reduced overall metabolic flexibility."
         ),
         "general_evidence_note": (
             "Ergonomic and sedentary-behavior research links long uninterrupted sitting blocks "
@@ -262,12 +334,16 @@ CAUSE_EFFECT_CHAINS: List[Dict[str, Any]] = [
         "lifestyle_factor": "Balanced Protein & Energy Intake",
         "physiological_process": (
             "Digested amino acids and carbohydrates supply substrates for muscle protein "
-            "synthesis and glycogen replenishment after movement."
+            "turnover and glycogen replenishment after movement."
         ),
-        "related_system_id": "muscular",
-        "related_system_name": "Muscular System",
+        "related_system_id": "musculoskeletal",
+        "related_system_name": "Musculoskeletal System",
         "possible_effect": (
-            "Supports muscular maintenance, post-activity recovery, and sustained physical output."
+            "Supports post-activity recovery, satiety, and steady daytime physical output."
+        ),
+        "long_term_relationship": (
+            "Consistent adequate protein and nutrient-dense meals help maintain lean tissue "
+            "and steady endocrine energy regulation over time."
         ),
         "general_evidence_note": (
             "Nutritional physiology demonstrates that dietary protein and adequate energy "
@@ -278,35 +354,43 @@ CAUSE_EFFECT_CHAINS: List[Dict[str, Any]] = [
     {
         "id": "hydration_digestive_transit",
         "factor_key": "hydration",
-        "lifestyle_factor": "Consistent Daily Hydration & Meal Rhythm",
+        "lifestyle_factor": "Consistent Daily Hydration",
         "physiological_process": (
-            "Adequate fluid availability supports enzymatic secretions, nutrient dissolution, "
-            "and smooth-muscle peristalsis along the gastrointestinal tract."
+            "Adequate fluid availability supports blood plasma volume, thermoregulation, "
+            "enzymatic secretions, and smooth-muscle peristalsis."
         ),
         "related_system_id": "digestive",
         "related_system_name": "Digestive System",
         "possible_effect": (
-            "Helps maintain digestive comfort, steady nutrient absorption, and daytime energy stability."
+            "Helps maintain digestive comfort, steady cognitive alertness, and skin hydration."
+        ),
+        "long_term_relationship": (
+            "Consistent daily fluid habits support renal solute clearance, digestive transit, "
+            "and thermoregulatory capacity during recurring activity."
         ),
         "general_evidence_note": (
-            "General gastrointestinal physiology recognizes fluid intake and regular eating "
-            "patterns as supportive of normal digestive transit."
+            "General physiology recognizes regular fluid intake as supportive of normal "
+            "digestive transit, plasma volume, and thermoregulation."
         ),
         "metric_key": "avg_water_ml",
     },
     {
         "id": "stress_respiratory_autonomic",
-        "factor_key": "mental_wellness",
+        "factor_key": "wellness",
         "lifestyle_factor": "Elevated Daily Stress & Mental Load",
         "physiological_process": (
             "Perceived stress activates sympathetic nervous system signaling, shifting breathing "
-            "mechanics toward faster, shallower chest patterns and raising muscle tone."
+            "mechanics toward faster chest patterns and altering endocrine cortisol rhythms."
         ),
         "related_system_id": "respiratory",
         "related_system_name": "Respiratory System",
         "possible_effect": (
-            "Can coincide with perceived fatigue, reduced focus, and elevated tension in the "
-            "neck, shoulders, and upper chest."
+            "Can coincide with perceived fatigue, shallower breathing, reduced focus, and "
+            "shoulder/neck tension."
+        ),
+        "long_term_relationship": (
+            "Prolonged unrecovered stress can interact with sleep quality, digestive comfort, "
+            "and immune recovery capacity."
         ),
         "general_evidence_note": (
             "Autonomic physiology shows bidirectional links between psychological stress, "
@@ -320,12 +404,16 @@ CAUSE_EFFECT_CHAINS: List[Dict[str, Any]] = [
         "lifestyle_factor": "Consistent Daily Step Volume",
         "physiological_process": (
             "Repeated weight-bearing strides apply cyclical mechanical loading to bones and "
-            "engage calf-muscle pumping to assist blood return."
+            "engage calf-muscle pumping to assist venous blood return."
         ),
-        "related_system_id": "skeletal",
-        "related_system_name": "Skeletal System",
+        "related_system_id": "cardiovascular",
+        "related_system_name": "Cardiovascular System",
         "possible_effect": (
-            "Supports bone-remodeling stimulus, joint mobility, and baseline cardiovascular activity."
+            "Supports post-meal energy stability, joint mobility, and baseline circulatory flow."
+        ),
+        "long_term_relationship": (
+            "Sustained daily walking habits are broadly associated with long-term cardiovascular, "
+            "metabolic, and skeletal bone-density support."
         ),
         "general_evidence_note": (
             "Population movement studies link higher daily walking volume with general metabolic "

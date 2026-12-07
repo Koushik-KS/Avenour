@@ -16,11 +16,13 @@ import {
 } from "../components/common/StateFeedback";
 import { SystemIcon } from "../components/common/SystemIcon";
 import { useAvenour } from "../context/AvenourContext";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { avenourApi, extractApiError } from "../services/api";
 import { formatMetric, formatMinutesToHours } from "../utils/formatters";
 
 export function BodyImpactPage() {
-  const { userId, refreshTick } = useAvenour();
+  useDocumentTitle("Body Impact");
+  const { refreshTick } = useAvenour();
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [includeAi, setIncludeAi] = useState(true);
@@ -33,7 +35,6 @@ export function BodyImpactPage() {
     setError(null);
     try {
       const res = await avenourApi.analyzeBodyImpact({
-        user_id: userId,
         start_date: startDate || null,
         end_date: endDate || null,
         include_ai: aiEnabled,
@@ -48,7 +49,7 @@ export function BodyImpactPage() {
 
   useEffect(() => {
     runAnalysis(includeAi);
-  }, [userId, refreshTick]);
+  }, [refreshTick]);
 
   const handleApplyRange = (e) => {
     e.preventDefault();
@@ -57,7 +58,6 @@ export function BodyImpactPage() {
 
   return (
     <div className="space-y-6">
-      {/* Filter & Run Controls */}
       <form
         onSubmit={handleApplyRange}
         className="glass-panel p-5 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"
@@ -92,7 +92,7 @@ export function BodyImpactPage() {
               onChange={(e) => setIncludeAi(e.target.checked)}
               className="accent-cyan-400"
             />
-            <span>Include Gemini AI Explanation</span>
+            <span>Include Gemini AI Interpretation</span>
           </label>
         </div>
 
@@ -117,20 +117,19 @@ export function BodyImpactPage() {
       </form>
 
       {loading ? (
-        <LoadingState message="Analyzing your saved lifestyle patterns..." />
+        <LoadingState message="Analyzing your saved lifestyle records..." />
       ) : error ? (
         <ErrorState message={error} onRetry={() => runAnalysis(includeAi)} />
       ) : !analysis?.has_sufficient_data ? (
         <EmptyState
           icon={FiCalendar}
           title="No Saved Records in Selected Range"
-          description="Log daily lifestyle data in Lifestyle Integration or adjust your date range to run a Body Impact Analysis."
+          description="Log lifestyle records in Lifestyle Integration or adjust your date range to run a Body Impact Analysis."
           actionLabel="Go to Lifestyle Integration"
           actionTo="/lifestyle"
         />
       ) : (
         <>
-          {/* Educational Disclaimer */}
           <div className="glass-panel border-cyan-500/30 bg-cyan-950/15 p-4 flex items-start gap-3">
             <FiInfo className="mt-0.5 h-5 w-5 shrink-0 text-cyan-400" />
             <p className="text-xs leading-relaxed text-slate-300">
@@ -138,12 +137,11 @@ export function BodyImpactPage() {
             </p>
           </div>
 
-          {/* Observed Pattern Snapshot */}
           <section className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
             <div className="glass-panel p-4">
-              <p className="text-[11px] text-slate-400">Days Analyzed</p>
+              <p className="text-[11px] text-slate-400">Records / Days</p>
               <p className="mt-1 text-lg font-bold text-white">
-                {analysis.records_analyzed}
+                {analysis.records_analyzed} / {analysis.days_analyzed}d
               </p>
             </div>
             <div className="glass-panel p-4">
@@ -167,12 +165,9 @@ export function BodyImpactPage() {
               </p>
             </div>
             <div className="glass-panel p-4">
-              <p className="text-[11px] text-slate-400">Avg Focus</p>
+              <p className="text-[11px] text-slate-400">Avg Hydration</p>
               <p className="mt-1 text-lg font-bold text-white">
-                {analysis.summary_metrics?.avg_focus_level !== null &&
-                analysis.summary_metrics?.avg_focus_level !== undefined
-                  ? `${analysis.summary_metrics.avg_focus_level}/10`
-                  : "Unavailable"}
+                {formatMetric(analysis.summary_metrics?.avg_water_ml, "ml", 0)}
               </p>
             </div>
             <div className="glass-panel p-4">
@@ -186,7 +181,6 @@ export function BodyImpactPage() {
             </div>
           </section>
 
-          {/* Habits, Improvement Areas, Suggestions */}
           <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <div className="glass-panel p-5 space-y-3 border-cyan-500/25">
               <div className="flex items-center gap-2 text-cyan-300">
@@ -223,8 +217,7 @@ export function BodyImpactPage() {
                 </ul>
               ) : (
                 <p className="text-xs text-slate-400">
-                  No major friction areas flagged in the logged metrics for this
-                  period.
+                  No major friction areas flagged in logged records.
                 </p>
               )}
             </div>
@@ -233,7 +226,7 @@ export function BodyImpactPage() {
               <div className="flex items-center gap-2 text-cyan-300">
                 <FiCompass className="h-4 w-4" />
                 <h3 className="text-sm font-semibold">
-                  Practical Evidence-Aware Suggestions
+                  Practical Suggestions
                 </h3>
               </div>
               <ul className="space-y-2.5 text-xs leading-relaxed text-slate-300">
@@ -249,7 +242,26 @@ export function BodyImpactPage() {
             </div>
           </section>
 
-          {/* Gemini Contextual Insights */}
+          {/* Limitations & Missing Information */}
+          {analysis.limitations_and_missing_data?.length > 0 && (
+            <section className="glass-panel p-5 space-y-2.5 border-amber-500/25">
+              <h3 className="text-sm font-semibold text-amber-200">
+                Limitations & Missing Information
+              </h3>
+              <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs text-slate-300">
+                {analysis.limitations_and_missing_data.map((lim) => (
+                  <li
+                    key={lim}
+                    className="rounded-lg border border-slate-800 bg-charcoal-950/60 px-3 py-2"
+                  >
+                    {lim}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {/* Gemini Contextual Interpretation */}
           {includeAi && (
             <section className="glass-panel p-6 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
@@ -257,11 +269,11 @@ export function BodyImpactPage() {
                   <FiCpu className="h-5 w-5 text-cyan-400" />
                   <div>
                     <h3 className="text-sm font-semibold text-white">
-                      AI-Generated Educational Insights (Gemini)
+                      AI Interpretation (Gemini)
                     </h3>
                     <p className="text-[11px] text-slate-400">
-                      Contextual explanation distinguishing general physiology from
-                      your logged habits
+                      Grounded in your logged records without fabricating
+                      missing measurements
                     </p>
                   </div>
                 </div>
@@ -293,7 +305,7 @@ export function BodyImpactPage() {
             </section>
           )}
 
-          {/* System-by-System Impact Cards */}
+          {/* Body System Connections */}
           <section className="space-y-4">
             <div className="flex items-center gap-2">
               <FiActivity className="h-4 w-4 text-cyan-400" />
@@ -329,7 +341,7 @@ export function BodyImpactPage() {
 
                   <div className="rounded-lg border border-slate-800 bg-charcoal-950/60 p-3 text-xs">
                     <p className="font-semibold text-slate-300 mb-1">
-                      General Physiological Function
+                      General Physiological Role
                     </p>
                     <p className="text-slate-400">
                       {card.general_physiological_link}
@@ -338,7 +350,7 @@ export function BodyImpactPage() {
 
                   <div className="rounded-lg border border-slate-800 bg-charcoal-950/60 p-3 text-xs space-y-1.5">
                     <p className="font-semibold text-cyan-300">
-                      Personalized Observation
+                      Evidence from Your Records
                     </p>
                     <p className="text-slate-300">
                       {card.personalized_observation}

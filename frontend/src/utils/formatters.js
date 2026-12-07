@@ -33,6 +33,12 @@ export function getTodayISO() {
   return new Date(now.getTime() - offset).toISOString().slice(0, 10);
 }
 
+export function getNowDateTimeLocal() {
+  const now = new Date();
+  const offset = now.getTimezoneOffset() * 60000;
+  return new Date(now.getTime() - offset).toISOString().slice(0, 16);
+}
+
 export function formatWeightUnit(units) {
   return units === "imperial" ? "lbs" : "kg";
 }
@@ -41,13 +47,11 @@ export function formatHeightUnit(units) {
   return units === "imperial" ? "in" : "cm";
 }
 
-export const SIDEBAR_ITEMS = [
-  { label: "Dashboard", path: "/" },
-  { label: "Human Digital Twin", path: "/digital-twin" },
-  { label: "Lifestyle Integration", path: "/lifestyle" },
-  { label: "Body Systems", path: "/body-systems" },
-  { label: "Body Impact Analysis", path: "/body-impact" },
-  { label: "Cause & Effect Insights", path: "/cause-effect" },
-  { label: "Body Evolution", path: "/evolution" },
-  { label: "Profile & Settings", path: "/profile" },
+export const LIFESTYLE_CATEGORIES = [
+  { id: "nutrition", label: "Nutrition & Meals" },
+  { id: "physical_activity", label: "Physical Activity" },
+  { id: "movement", label: "Movement & Sitting" },
+  { id: "sleep", label: "Sleep & Recovery" },
+  { id: "hydration", label: "Hydration" },
+  { id: "wellness", label: "Wellness & Habits" },
 ];

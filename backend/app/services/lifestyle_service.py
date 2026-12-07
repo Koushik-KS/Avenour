@@ -3,18 +3,17 @@ from typing import Any, Dict, List, Optional
 from bson import ObjectId
 from bson.errors import InvalidId
 from pymongo.database import Database
-from pymongo.errors import DuplicateKeyError
 
 from app.models.serializers import serialize_doc
-from app.schemas.lifestyle import LifestyleRecordCreate, LifestyleRecordUpdate
-
-
-class DuplicateRecordError(Exception):
-    """Raised when a record already exists for the same user and date."""
+from app.schemas.lifestyle import (
+    LifestyleRecordCreate,
+    LifestyleRecordUpdate,
+    _validate_category_values,
+)
 
 
 class RecordNotFoundError(Exception):
-    """Raised when a lifestyle record cannot be found."""
+    """Raised when a lifestyle record cannot be found for the authenticated user."""
 
 
 class InvalidRecordIdError(Exception):
@@ -26,64 +25,49 @@ def _now_utc() -> datetime:
 
 
 def create_lifestyle_record(
-    db: Database, payload: LifestyleRecordCreate
+    db: Database, user_id: str, payload: LifestyleRecordCreate
 ) -> Dict[str, Any]:
-    # Idempotency check for double-click / accidental re-submission with the same token
     if payload.submission_token:
         by_token = db["lifestyle_records"].find_one(
             {
-                "user_id": payload.user_id,
+                "user_id": user_id,
                 "submission_token": payload.submission_token,
             }
         )
         if by_token:
             return serialize_doc(by_token)
 
-    existing_for_date = db["lifestyle_records"].find_one(
-        {"user_id": payload.user_id, "date": payload.date}
-    )
-    if existing_for_date:
-        raise DuplicateRecordError(
-            f"A lifestyle record already exists for {payload.date}. Please edit the existing record."
-        )
-
     now = _now_utc()
+    date_part = payload.recorded_at[:10]
     doc = {
-        "user_id": payload.user_id,
-        "date": payload.date,
-        "nutrition": [item.model_dump() for item in payload.nutrition],
-        "physical_activities": [
-            item.model_dump() for item in payload.physical_activities
-        ],
-        "movement": payload.movement.model_dump(),
-        "sitting": payload.sitting.model_dump(),
-        "sleep": payload.sleep.model_dump(),
-        "mental_wellness": payload.mental_wellness.model_dump(),
-        "additional_info": payload.additional_info.model_dump(),
+        "user_id": user_id,
+        "category": payload.category,
+        "date": date_part,
+        "recorded_at": payload.recorded_at,
+        "values": payload.values,
+        "notes": payload.notes,
         "submission_token": payload.submission_token,
         "created_at": now,
         "updated_at": now,
     }
 
-    try:
-        res = db["lifestyle_records"].insert_one(doc)
-    except DuplicateKeyError as exc:
-        raise DuplicateRecordError(
-            f"A lifestyle record already exists for {payload.date}."
-        ) from exc
-
+    res = db["lifestyle_records"].insert_one(doc)
     created = db["lifestyle_records"].find_one({"_id": res.inserted_id})
     return serialize_doc(created)
 
 
 def list_lifestyle_records(
     db: Database,
-    user_id: str = "default-user",
+    user_id: str,
+    category: Optional[str] = None,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
-    limit: int = 100,
+    limit: int = 200,
 ) -> List[Dict[str, Any]]:
     query: Dict[str, Any] = {"user_id": user_id}
+    if category:
+        query["category"] = category
+
     date_filter: Dict[str, str] = {}
     if start_date:
         date_filter["$gte"] = start_date
@@ -92,78 +76,78 @@ def list_lifestyle_records(
     if date_filter:
         query["date"] = date_filter
 
-    cursor = db["lifestyle_records"].find(query).sort("date", -1).limit(limit)
+    cursor = (
+        db["lifestyle_records"]
+        .find(query)
+        .sort([("recorded_at", -1), ("created_at", -1)])
+        .limit(limit)
+    )
     return [serialize_doc(doc) for doc in cursor]
 
 
-def get_lifestyle_record(db: Database, record_id: str) -> Dict[str, Any]:
-    try:
-        oid = ObjectId(record_id)
-    except InvalidId as exc:
-        raise InvalidRecordIdError("Invalid lifestyle record ID") from exc
-
-    doc = db["lifestyle_records"].find_one({"_id": oid})
-    if not doc:
-        raise RecordNotFoundError("Lifestyle record not found")
-    return serialize_doc(doc)
-
-
-def update_lifestyle_record(
-    db: Database, record_id: str, payload: LifestyleRecordUpdate
+def get_lifestyle_record(
+    db: Database, user_id: str, record_id: str
 ) -> Dict[str, Any]:
     try:
         oid = ObjectId(record_id)
     except InvalidId as exc:
-        raise InvalidRecordIdError("Invalid lifestyle record ID") from exc
+        raise InvalidRecordIdError("Invalid lifestyle record ID.") from exc
 
-    existing = db["lifestyle_records"].find_one({"_id": oid})
-    if not existing:
-        raise RecordNotFoundError("Lifestyle record not found")
-
-    update_fields: Dict[str, Any] = {"updated_at": _now_utc()}
-
-    if payload.date is not None and payload.date != existing["date"]:
-        conflict = db["lifestyle_records"].find_one(
-            {
-                "user_id": existing["user_id"],
-                "date": payload.date,
-                "_id": {"$ne": oid},
-            }
-        )
-        if conflict:
-            raise DuplicateRecordError(
-                f"Another lifestyle record already exists for {payload.date}."
-            )
-        update_fields["date"] = payload.date
-
-    if payload.nutrition is not None:
-        update_fields["nutrition"] = [item.model_dump() for item in payload.nutrition]
-    if payload.physical_activities is not None:
-        update_fields["physical_activities"] = [
-            item.model_dump() for item in payload.physical_activities
-        ]
-    if payload.movement is not None:
-        update_fields["movement"] = payload.movement.model_dump()
-    if payload.sitting is not None:
-        update_fields["sitting"] = payload.sitting.model_dump()
-    if payload.sleep is not None:
-        update_fields["sleep"] = payload.sleep.model_dump()
-    if payload.mental_wellness is not None:
-        update_fields["mental_wellness"] = payload.mental_wellness.model_dump()
-    if payload.additional_info is not None:
-        update_fields["additional_info"] = payload.additional_info.model_dump()
-
-    db["lifestyle_records"].update_one({"_id": oid}, {"$set": update_fields})
-    updated = db["lifestyle_records"].find_one({"_id": oid})
-    return serialize_doc(updated)
+    doc = db["lifestyle_records"].find_one({"_id": oid, "user_id": user_id})
+    if not doc:
+        raise RecordNotFoundError("Lifestyle record not found.")
+    return serialize_doc(doc)
 
 
-def delete_lifestyle_record(db: Database, record_id: str) -> None:
+def update_lifestyle_record(
+    db: Database,
+    user_id: str,
+    record_id: str,
+    payload: LifestyleRecordUpdate,
+) -> Dict[str, Any]:
     try:
         oid = ObjectId(record_id)
     except InvalidId as exc:
-        raise InvalidRecordIdError("Invalid lifestyle record ID") from exc
+        raise InvalidRecordIdError("Invalid lifestyle record ID.") from exc
 
-    result = db["lifestyle_records"].delete_one({"_id": oid})
+    existing = db["lifestyle_records"].find_one({"_id": oid, "user_id": user_id})
+    if not existing:
+        raise RecordNotFoundError("Lifestyle record not found.")
+
+    target_category = payload.category or existing["category"]
+    update_fields: Dict[str, Any] = {
+        "category": target_category,
+        "updated_at": _now_utc(),
+    }
+
+    if payload.recorded_at is not None:
+        update_fields["recorded_at"] = payload.recorded_at
+        update_fields["date"] = payload.recorded_at[:10]
+
+    if payload.values is not None:
+        update_fields["values"] = _validate_category_values(
+            target_category, payload.values
+        )
+
+    if payload.notes is not None:
+        update_fields["notes"] = payload.notes.strip() or None
+
+    db["lifestyle_records"].update_one(
+        {"_id": oid, "user_id": user_id},
+        {"$set": update_fields},
+    )
+    updated = db["lifestyle_records"].find_one({"_id": oid, "user_id": user_id})
+    return serialize_doc(updated)
+
+
+def delete_lifestyle_record(
+    db: Database, user_id: str, record_id: str
+) -> None:
+    try:
+        oid = ObjectId(record_id)
+    except InvalidId as exc:
+        raise InvalidRecordIdError("Invalid lifestyle record ID.") from exc
+
+    result = db["lifestyle_records"].delete_one({"_id": oid, "user_id": user_id})
     if result.deleted_count == 0:
-        raise RecordNotFoundError("Lifestyle record not found")
+        raise RecordNotFoundError("Lifestyle record not found.")

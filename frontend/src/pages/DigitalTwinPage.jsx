@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FiInfo, FiLayers, FiMapPin, FiUser } from "react-icons/fi";
+import { FiActivity, FiInfo, FiLayers, FiMapPin, FiUser } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import {
   ErrorState,
@@ -7,7 +7,8 @@ import {
 } from "../components/common/StateFeedback";
 import { SystemIcon } from "../components/common/SystemIcon";
 import { useAvenour } from "../context/AvenourContext";
-import { HumanBodySvg } from "../features/digital-twin/HumanBodySvg";
+import { HumanDigitalTwin3D } from "../features/digital-twin/HumanDigitalTwin3D";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { avenourApi, extractApiError } from "../services/api";
 import {
   formatHeightUnit,
@@ -17,8 +18,21 @@ import {
   formatWeightUnit,
 } from "../utils/formatters";
 
+function calculateBmiIndicator(height, weight, units) {
+  if (!height || !weight || height <= 0 || weight <= 0) return null;
+  let heightMeters = height / 100;
+  let weightKg = weight;
+  if (units === "imperial") {
+    heightMeters = height * 0.0254;
+    weightKg = weight * 0.45359237;
+  }
+  const bmi = weightKg / (heightMeters * heightMeters);
+  return Number.isFinite(bmi) ? bmi.toFixed(1) : null;
+}
+
 export function DigitalTwinPage() {
-  const { userId, profile, refreshTick } = useAvenour();
+  useDocumentTitle("Human Digital Twin");
+  const { refreshTick } = useAvenour();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -29,10 +43,10 @@ export function DigitalTwinPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await avenourApi.getBodySystems(userId);
+      const res = await avenourApi.getBodySystems();
       setData(res);
     } catch (err) {
-      setError(extractApiError(err, "Failed to load Digital Twin data."));
+      setError(extractApiError(err, "Failed to load 3D Human Digital Twin data."));
     } finally {
       setLoading(false);
     }
@@ -40,13 +54,24 @@ export function DigitalTwinPage() {
 
   useEffect(() => {
     loadData();
-  }, [userId, refreshTick]);
+  }, [refreshTick]);
 
-  if (loading) return <LoadingState message="Synchronizing Human Digital Twin..." />;
+  if (loading) return <LoadingState message="Loading 3D Human Digital Twin..." />;
   if (error) return <ErrorState message={error} onRetry={loadData} />;
 
   const regions = data?.regions || [];
   const systems = data?.systems || [];
+  const profileCtx = data?.profile_context || {};
+  const bodyBaseline = profileCtx.body_baseline || {};
+  const units = profileCtx.measurement_units || "metric";
+  const aggregates = data?.aggregates || {};
+  const latestImpact = data?.latest_impact_summary;
+
+  const bmiIndicator = calculateBmiIndicator(
+    bodyBaseline.height,
+    bodyBaseline.current_weight,
+    units
+  );
 
   const activeRegion =
     regions.find((r) => r.id === selectedRegionId) || regions[0];
@@ -69,13 +94,8 @@ export function DigitalTwinPage() {
     }
   };
 
-  const units = profile?.settings?.measurement_units || "metric";
-  const bodyBaseline = profile?.body_baseline || {};
-  const lifestyleBaseline = profile?.lifestyle_baseline || {};
-
   return (
     <div className="space-y-6">
-      {/* Educational Transparency Banner */}
       <div className="glass-panel border-cyan-500/30 bg-cyan-950/15 p-4 flex items-start gap-3">
         <FiInfo className="mt-0.5 h-5 w-5 shrink-0 text-cyan-400" />
         <p className="text-xs leading-relaxed text-slate-300">
@@ -84,41 +104,39 @@ export function DigitalTwinPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Interactive Body Map */}
-        <div className="glass-panel p-6 xl:col-span-5 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-2">
+        {/* Interactive 3D Human Digital Twin */}
+        <div className="glass-panel p-5 xl:col-span-5 flex flex-col justify-between space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
               <h3 className="text-base font-semibold text-white">
-                Interactive Body Map
+                Interactive 3D Digital Twin
               </h3>
-              <span className="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-medium text-cyan-300">
-                {data?.days_logged || 0} day(s) logged
-              </span>
+              <p className="text-xs text-slate-400">
+                Rotate, zoom, or click anatomical regions
+              </p>
             </div>
-            <p className="text-xs text-slate-400 mb-4">
-              Click an anatomical region on the model or select a body system to
-              inspect related physiology and your saved lifestyle context.
-            </p>
+            <span className="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-medium text-cyan-300">
+              {data?.days_logged || 0} day(s) logged
+            </span>
           </div>
 
-          <HumanBodySvg
+          <HumanDigitalTwin3D
             selectedRegion={selectedRegionId}
             selectedSystem={selectedSystemId}
             onSelectRegion={handleSelectRegion}
           />
 
-          {/* Quick Region Pills */}
-          <div className="mt-4 pt-4 border-t border-slate-800/80">
+          <div className="pt-2 border-t border-slate-800/80">
             <p className="text-[11px] uppercase tracking-wider text-slate-400 mb-2">
-              Body Regions
+              Anatomical Regions
             </p>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               {regions.map((region) => (
                 <button
                   key={region.id}
                   type="button"
                   onClick={() => handleSelectRegion(region.id)}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
                     selectedRegionId === region.id
                       ? "bg-cyan-500/20 text-cyan-300 border border-cyan-400/60"
                       : "bg-charcoal-950/70 text-slate-400 border border-slate-800 hover:text-slate-200"
@@ -131,17 +149,17 @@ export function DigitalTwinPage() {
           </div>
         </div>
 
-        {/* Right Detail Panel */}
+        {/* Personalized Data & System Inspector */}
         <div className="space-y-6 xl:col-span-7">
-          {/* System Selector */}
+          {/* Body Systems Selector */}
           <div className="glass-panel p-5">
             <div className="flex items-center gap-2 mb-3">
               <FiLayers className="h-4 w-4 text-cyan-400" />
               <h3 className="text-sm font-semibold text-white">
-                Select Body System
+                Highlight Body System (8 Physiological Systems)
               </h3>
             </div>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {systems.map((sys) => {
                 const isSelected = sys.id === selectedSystemId;
                 return (
@@ -149,7 +167,7 @@ export function DigitalTwinPage() {
                     key={sys.id}
                     type="button"
                     onClick={() => handleSelectSystem(sys.id)}
-                    className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-xs font-medium transition ${
+                    className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-medium transition ${
                       isSelected
                         ? sys.accent === "red"
                           ? "border-red-400/60 bg-red-500/15 text-red-200 shadow-glowRed"
@@ -163,21 +181,21 @@ export function DigitalTwinPage() {
                         sys.accent === "red" ? "text-red-400" : "text-cyan-400"
                       }`}
                     />
-                    <span className="truncate">{sys.name}</span>
+                    <span className="truncate">{sys.name.replace(" System", "")}</span>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Selected Region + System Breakdown */}
+          {/* Region + System Educational Details */}
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {activeRegion && (
               <div className="glass-panel p-5 space-y-3">
                 <div className="flex items-center gap-2 text-cyan-300">
                   <FiMapPin className="h-4 w-4" />
                   <h4 className="text-sm font-semibold">
-                    Selected Region: {activeRegion.name}
+                    Region: {activeRegion.name}
                   </h4>
                 </div>
                 <p className="text-xs leading-relaxed text-slate-300">
@@ -211,7 +229,7 @@ export function DigitalTwinPage() {
                     }`}
                   />
                   <h4 className="text-sm font-semibold text-white">
-                    {activeSystem.name}
+                    {activeSystem.name} (Educational)
                   </h4>
                 </div>
                 <p className="text-xs leading-relaxed text-slate-300">
@@ -224,35 +242,43 @@ export function DigitalTwinPage() {
             )}
           </div>
 
-          {/* Connected Saved Profile & Lifestyle Context */}
+          {/* Recorded Personal Data & Calculated Indicators */}
           <div className="glass-panel p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <FiUser className="h-4 w-4 text-cyan-400" />
                 <h4 className="text-sm font-semibold text-white">
-                  Connected Profile & Logged Lifestyle Context
+                  Recorded Measurements, Indicators & Lifestyle Context
                 </h4>
               </div>
-              <div className="flex gap-2">
-                <Link to="/lifestyle" className="text-xs text-cyan-400 hover:underline">
-                  Log Lifestyle Data
+              <div className="flex gap-2 text-xs">
+                <Link to="/lifestyle" className="text-cyan-400 hover:underline">
+                  Log Lifestyle
                 </Link>
                 <span className="text-slate-600">|</span>
-                <Link to="/profile" className="text-xs text-cyan-400 hover:underline">
-                  Edit Profile
+                <Link to="/evolution" className="text-cyan-400 hover:underline">
+                  Add Measurement
+                </Link>
+                <span className="text-slate-600">|</span>
+                <Link to="/profile" className="text-cyan-400 hover:underline">
+                  Profile
                 </Link>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="rounded-xl border border-slate-800 bg-charcoal-950/70 p-3">
-                <p className="text-[11px] text-slate-400">Height</p>
+                <p className="text-[10px] uppercase text-slate-400">
+                  Recorded Height
+                </p>
                 <p className="mt-1 text-sm font-semibold text-white">
                   {formatMetric(bodyBaseline.height, formatHeightUnit(units))}
                 </p>
               </div>
               <div className="rounded-xl border border-slate-800 bg-charcoal-950/70 p-3">
-                <p className="text-[11px] text-slate-400">Current Weight</p>
+                <p className="text-[10px] uppercase text-slate-400">
+                  Recorded Weight
+                </p>
                 <p className="mt-1 text-sm font-semibold text-white">
                   {formatMetric(
                     bodyBaseline.current_weight,
@@ -261,23 +287,28 @@ export function DigitalTwinPage() {
                 </p>
               </div>
               <div className="rounded-xl border border-slate-800 bg-charcoal-950/70 p-3">
-                <p className="text-[11px] text-slate-400">Activity Baseline</p>
+                <p className="text-[10px] uppercase text-cyan-400">
+                  Calculated BMI Indicator
+                </p>
                 <p className="mt-1 text-sm font-semibold text-white">
-                  {formatLabel(lifestyleBaseline.activity_level)}
+                  {bmiIndicator ? `${bmiIndicator} kg/m2` : "Unavailable"}
                 </p>
               </div>
               <div className="rounded-xl border border-slate-800 bg-charcoal-950/70 p-3">
-                <p className="text-[11px] text-slate-400">Occupation</p>
+                <p className="text-[10px] uppercase text-slate-400">
+                  Avg Sleep / Steps
+                </p>
                 <p className="mt-1 text-sm font-semibold text-white">
-                  {formatLabel(lifestyleBaseline.occupation_type)}
+                  {formatMetric(aggregates.avg_sleep_hours, "h")} /{" "}
+                  {formatMetric(aggregates.avg_steps, "", 0)}
                 </p>
               </div>
             </div>
 
             {activeSystem && (
-              <div className="rounded-xl border border-slate-800/90 bg-charcoal-950/60 p-4">
-                <p className="text-xs font-medium text-cyan-300 mb-2">
-                  Saved Lifestyle Metrics Related to {activeSystem.name}
+              <div className="rounded-xl border border-slate-800/90 bg-charcoal-950/60 p-4 space-y-2">
+                <p className="text-xs font-medium text-cyan-300">
+                  Saved Lifestyle Metrics Linked to {activeSystem.name}
                 </p>
                 {activeSystem.saved_lifestyle_data?.available ? (
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -306,14 +337,24 @@ export function DigitalTwinPage() {
                   </div>
                 ) : (
                   <p className="text-xs text-slate-400">
-                    No saved lifestyle metrics are currently logged for this
-                    system. Visit{" "}
-                    <Link to="/lifestyle" className="text-cyan-400 hover:underline">
-                      Lifestyle Integration
-                    </Link>{" "}
-                    to record your daily habits.
+                    No recorded lifestyle metrics yet for this system. Unrecorded
+                    metrics remain unavailable rather than estimated.
                   </p>
                 )}
+              </div>
+            )}
+
+            {latestImpact && (
+              <div className="rounded-xl border border-slate-800 bg-charcoal-950/60 p-4 space-y-1.5 text-xs">
+                <div className="flex items-center gap-2 text-red-400 font-semibold">
+                  <FiActivity className="h-3.5 w-3.5" />
+                  <span>Latest Body Impact Summary</span>
+                </div>
+                {latestImpact.positive_habits?.map((h) => (
+                  <p key={h} className="text-slate-300">
+                    {h}
+                  </p>
+                ))}
               </div>
             )}
           </div>

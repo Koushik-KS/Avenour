@@ -1,33 +1,39 @@
 # AVENOUR — Your Life. Your Body. Your Digital Twin.
 
-An AI-powered Human Digital Twin web application built for the BODYVERSE fitness challenge. AVENOUR connects self-reported daily lifestyle habits with educational human body-system modeling, historical trend tracking, and contextual Gemini AI explanations.
+An AI-powered lifestyle intelligence and interactive 3D Human Digital Twin platform built with React, Three.js / React Three Fiber, FastAPI, MongoDB, and Google Gemini.
 
-> **Educational Scope Notice:** AVENOUR provides general physiological education based on user-logged lifestyle records and baseline profile information. It does not directly measure internal organs, fabricate missing metrics, or perform medical diagnoses.
+> **Educational & Privacy Notice:** AVENOUR maps your authenticated, self-reported lifestyle and body measurement records to general physiological education. It does not directly measure internal organs, fabricate missing metrics, or perform medical diagnoses.
 
 ## Tech Stack
 
-- **Frontend:** React, Vite, JavaScript, Tailwind CSS, React Router, Axios, React Icons (`react-icons`)
-- **Backend:** Python, FastAPI, Pydantic, Uvicorn
-- **Database:** MongoDB with PyMongo
+- **Frontend:** React 18, Vite, JavaScript (JSX), Tailwind CSS, React Router DOM, Axios, React Icons (`react-icons`), Three.js, React Three Fiber (`@react-three/fiber`), `@react-three/drei`
+- **Backend:** Python, FastAPI, Uvicorn, Pydantic, PyJWT, bcrypt
+- **Database:** MongoDB with PyMongo (strictly user-scoped collections)
 - **AI:** Google Gemini API via the official `google-genai` Python SDK (backend-only)
 
-## Project Structure
+## Core Features
 
-- `frontend/` — React + Vite SPA (`http://localhost:5173`)
-- `backend/` — FastAPI + PyMongo + Gemini API (`http://localhost:8000`, Swagger UI at `http://localhost:8000/docs`)
+- **JWT Authentication & Data Isolation:** Sign Up, Sign In, Sign Out, Change Password, Account Deletion, HttpOnly cookie + Bearer JWT verification, protected routes, and user-scoped MongoDB queries.
+- **3D Human Digital Twin:** Interactive anatomical 3D human body built with Three.js and React Three Fiber featuring rotation, zoom, camera presets, X-ray mode, clickable anatomical regions, and 8-system overlays linked to real user data.
+- **Lifestyle Integration:** Timestamped category-based tracking (Nutrition & Meals, Physical Activity, Movement & Sitting, Sleep & Recovery, Hydration, Wellness & Habits) with full MongoDB CRUD.
+- **8 Body Systems & Cause-Effect Pathways:** Educational exploration across Cardiovascular, Respiratory, Digestive, Nervous, Musculoskeletal, Endocrine, Immune, and Integumentary systems.
+- **Body Impact & Body Evolution:** Date-range lifestyle impact analysis with limitations/missing-data transparency, Gemini interpretation, and dated historical charts with body measurement CRUD.
+- **Persistent AI Assistant:** Dedicated AI Assistant page and contextual floating assistant backed by MongoDB conversation history (`ai_conversations`) and Google Gemini.
 
 ## Environment Setup
 
 ### Backend (`backend/.env`)
 
-Copy `backend/.env.example` to `backend/.env` and configure:
+Copy `backend/.env.example` to `backend/.env` and fill in your credentials:
 
 ```env
 MONGODB_URI=mongodb://localhost:27017
 MONGODB_DATABASE=avenour
-GEMINI_API_KEY=your_gemini_api_key_here
+GEMINI_API_KEY=your_gemini_api_key
 GEMINI_MODEL=gemini-2.5-flash
 FRONTEND_URL=http://localhost:5173
+JWT_SECRET=replace_with_a_secure_random_secret
+JWT_EXPIRE_MINUTES=60
 ```
 
 ### Frontend (`frontend/.env`)
@@ -45,12 +51,12 @@ Ensure MongoDB is running on `mongodb://localhost:27017`.
 
 ### 2. Start Backend (`http://localhost:8000`)
 ```powershell
-cd backend
+cd D:\Test\Avenour\backend
 .\.venv\Scripts\python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 ### 3. Start Frontend (`http://localhost:5173`)
 ```powershell
-cd frontend
+cd D:\Test\Avenour\frontend
 npm run dev
 ```

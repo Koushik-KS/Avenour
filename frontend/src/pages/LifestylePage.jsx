@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ConfirmDialog } from "../components/common/ConfirmDialog";
 import {
   ErrorState,
   LoadingState,
@@ -7,23 +8,29 @@ import {
 import { useAvenour } from "../context/AvenourContext";
 import { LifestyleForm } from "../features/lifestyle/LifestyleForm";
 import { LifestyleHistory } from "../features/lifestyle/LifestyleHistory";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { avenourApi, extractApiError } from "../services/api";
 
 export function LifestylePage() {
-  const { userId, triggerGlobalRefresh } = useAvenour();
+  useDocumentTitle("Lifestyle Integration");
+  const { triggerGlobalRefresh } = useAvenour();
   const [records, setRecords] = useState([]);
+  const [categoryFilter, setCategoryFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [editingRecord, setEditingRecord] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [deletingId, setDeletingId] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [banner, setBanner] = useState(null);
 
-  const loadRecords = async () => {
+  const loadRecords = async (cat = categoryFilter) => {
     setLoading(true);
     setError(null);
     try {
-      const data = await avenourApi.getLifestyleRecords({ user_id: userId });
+      const params = {};
+      if (cat) params.category = cat;
+      const data = await avenourApi.getLifestyleRecords(params);
       setRecords(data);
     } catch (err) {
       setError(extractApiError(err, "Failed to load lifestyle records."));
@@ -33,8 +40,8 @@ export function LifestylePage() {
   };
 
   useEffect(() => {
-    loadRecords();
-  }, [userId]);
+    loadRecords(categoryFilter);
+  }, [categoryFilter]);
 
   const handleSubmit = async (payload) => {
     setIsSubmitting(true);
@@ -44,20 +51,17 @@ export function LifestylePage() {
         await avenourApi.updateLifestyleRecord(editingRecord.id, payload);
         setBanner({
           type: "success",
-          message: `Lifestyle record for ${payload.date} updated successfully.`,
+          message: "Lifestyle record updated in MongoDB.",
         });
         setEditingRecord(null);
       } else {
-        await avenourApi.createLifestyleRecord({
-          user_id: userId,
-          ...payload,
-        });
+        await avenourApi.createLifestyleRecord(payload);
         setBanner({
           type: "success",
-          message: `Lifestyle record for ${payload.date} saved to MongoDB.`,
+          message: "Lifestyle record saved to MongoDB.",
         });
       }
-      await loadRecords();
+      await loadRecords(categoryFilter);
       triggerGlobalRefresh();
       return true;
     } catch (err) {
@@ -71,27 +75,30 @@ export function LifestylePage() {
     }
   };
 
-  const handleDelete = async (recordId) => {
-    setDeletingId(recordId);
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     setBanner(null);
     try {
-      await avenourApi.deleteLifestyleRecord(recordId);
-      if (editingRecord?.id === recordId) {
+      await avenourApi.deleteLifestyleRecord(deleteTarget.id);
+      if (editingRecord?.id === deleteTarget.id) {
         setEditingRecord(null);
       }
+      setDeleteTarget(null);
       setBanner({
         type: "success",
         message: "Lifestyle record deleted.",
       });
-      await loadRecords();
+      await loadRecords(categoryFilter);
       triggerGlobalRefresh();
     } catch (err) {
       setBanner({
         type: "error",
         message: extractApiError(err, "Failed to delete record."),
       });
+      setDeleteTarget(null);
     } finally {
-      setDeletingId(null);
+      setDeleting(false);
     }
   };
 
@@ -107,11 +114,6 @@ export function LifestylePage() {
 
       <LifestyleForm
         editingRecord={editingRecord}
-        existingDates={records}
-        onSelectExistingForDate={(rec) => {
-          setEditingRecord(rec);
-          window.scrollTo({ top: 0, behavior: "smooth" });
-        }}
         onSubmit={handleSubmit}
         onCancelEdit={() => setEditingRecord(null)}
         isSubmitting={isSubmitting}
@@ -120,18 +122,29 @@ export function LifestylePage() {
       {loading ? (
         <LoadingState message="Loading saved lifestyle records..." />
       ) : error ? (
-        <ErrorState message={error} onRetry={loadRecords} />
+        <ErrorState message={error} onRetry={() => loadRecords(categoryFilter)} />
       ) : (
         <LifestyleHistory
           records={records}
+          categoryFilter={categoryFilter}
+          onCategoryFilterChange={setCategoryFilter}
           onEdit={(rec) => {
             setEditingRecord(rec);
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
-          onDelete={handleDelete}
-          deletingId={deletingId}
+          onRequestDelete={(rec) => setDeleteTarget(rec)}
         />
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete Lifestyle Record"
+        message={`Delete this ${deleteTarget?.category?.replace("_", " ")} record from ${deleteTarget?.recorded_at?.replace("T", " ")}? This cannot be undone.`}
+        confirmLabel="Delete Record"
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

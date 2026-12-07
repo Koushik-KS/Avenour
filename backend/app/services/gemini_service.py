@@ -17,13 +17,17 @@ class GeminiUnavailableError(Exception):
     """Raised when Gemini cannot be reached or is not configured."""
 
 
-def _get_client() -> genai.Client:
+def is_gemini_configured() -> bool:
     api_key = (settings.gemini_api_key or "").strip()
-    if not api_key:
+    return bool(api_key and api_key != "your_gemini_api_key")
+
+
+def _get_client() -> genai.Client:
+    if not is_gemini_configured():
         raise GeminiUnavailableError(
             "GEMINI_API_KEY is not configured in backend/.env. Add a valid Gemini API key to enable AI-generated insights."
         )
-    return genai.Client(api_key=api_key)
+    return genai.Client(api_key=settings.gemini_api_key.strip())
 
 
 def generate_body_impact_explanation(
@@ -39,8 +43,8 @@ def generate_body_impact_explanation(
         "You are AVENOUR's physiological education assistant. "
         "Analyze ONLY the actual user profile and aggregated lifestyle data provided. "
         "Do NOT invent missing measurements, do NOT fabricate numbers, and do NOT diagnose diseases. "
-        "Clearly separate established general physiological relationships from personalized observations "
-        "based on the user's logged habits. Use clear, concise markdown sections with headings: "
+        "Clearly distinguish correlation in self-reported habits from causation, and separate "
+        "general physiological relationships from personalized observations. Use concise markdown headings: "
         "1) Personalized Pattern Summary, 2) Body Systems Connection, 3) Practical Evidence-Aware Next Steps. "
         "Never use emojis."
     )
@@ -78,12 +82,48 @@ def generate_body_impact_explanation(
         ) from exc
 
 
+def generate_dashboard_insight(
+    profile_summary: Dict[str, Any],
+    metrics_summary: Dict[str, Any],
+) -> str:
+    """Generate a concise 2-3 sentence educational insight for the Dashboard."""
+    client = _get_client()
+
+    system_instruction = (
+        "You are AVENOUR's lifestyle intelligence assistant. Write a concise 2-3 sentence "
+        "educational observation based strictly on the provided user metrics. Do not invent data "
+        "or diagnose medical conditions. Never use emojis."
+    )
+
+    try:
+        response = client.models.generate_content(
+            model=settings.gemini_model,
+            contents=json.dumps(
+                {"profile": profile_summary, "metrics": metrics_summary},
+                default=str,
+            ),
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                temperature=0.3,
+            ),
+        )
+        text = (response.text or "").strip()
+        if not text:
+            raise GeminiUnavailableError("Gemini returned an empty dashboard insight.")
+        return text
+    except GeminiUnavailableError:
+        raise
+    except Exception as exc:
+        raise GeminiUnavailableError(str(exc)) from exc
+
+
 def generate_ai_chat_reply(
     user_message: str,
     page_context: str,
     page_path: str,
     profile_context: Optional[Dict[str, Any]],
     recent_lifestyle_summary: Dict[str, Any],
+    measurement_context: Optional[List[Dict[str, Any]]],
     history: List[Dict[str, str]],
 ) -> str:
     """Generate a contextual educational chat response using Google GenAI SDK."""
@@ -92,9 +132,9 @@ def generate_ai_chat_reply(
     system_instruction = (
         "You are AVENOUR Assistant, an educational Human Digital Twin and lifestyle physiology guide. "
         "Rules: "
-        "1) Keep answers concise, practical, and grounded in the provided user profile and lifestyle records. "
-        "2) Never fabricate missing records, organ measurements, or diagnoses. "
-        "3) Acknowledge when specific metrics were not logged by the user. "
+        "1) Ground answers strictly in the authenticated user's provided profile, measurements, and lifestyle records. "
+        "2) Never fabricate missing records, body fat %, muscle mass, organ measurements, or diagnoses. "
+        "3) Explicitly state when specific metrics are missing or not logged. "
         "4) Clearly distinguish general physiological facts from personal observations. "
         "5) Tailor your explanation to the user's current page context when helpful. "
         "6) Never use emojis."
@@ -105,18 +145,19 @@ def generate_ai_chat_reply(
         "current_route": page_path,
         "profile": profile_context,
         "recent_lifestyle_summary": recent_lifestyle_summary,
+        "recent_measurements": measurement_context,
     }
 
     conversation_lines = []
-    for item in history[-10:]:
+    for item in history[-12:]:
         role_label = "User" if item["role"] == "user" else "Assistant"
         conversation_lines.append(f"{role_label}: {item['content']}")
 
     prompt = (
-        "Application Context (actual saved data only):\n"
+        "Authenticated User Context (actual saved data only):\n"
         f"{json.dumps(context_block, default=str)}\n\n"
         + (
-            "Recent Conversation:\n" + "\n".join(conversation_lines) + "\n\n"
+            "Conversation History:\n" + "\n".join(conversation_lines) + "\n\n"
             if conversation_lines
             else ""
         )
@@ -139,6 +180,4 @@ def generate_ai_chat_reply(
     except GeminiUnavailableError:
         raise
     except Exception as exc:
-        raise GeminiUnavailableError(
-            f"Gemini AI service error: {str(exc)}"
-        ) from exc
+        raise GeminiUnavailableError(f"Gemini AI service error: {str(exc)}") from exc

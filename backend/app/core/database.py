@@ -28,23 +28,44 @@ class MongoManager:
         if self._db is None:
             return
         try:
+            # Users
+            self._db["users"].create_index([("email", ASCENDING)], unique=True)
+
+            # Profiles (1-to-1 with user)
             self._db["profiles"].create_index([("user_id", ASCENDING)], unique=True)
+
+            # Lifestyle records: allow multiple timestamped category records per day.
+            # Drop legacy unique (user_id, date) index if it exists from v1.
+            existing_indexes = self._db["lifestyle_records"].index_information()
+            for idx_name, idx_meta in existing_indexes.items():
+                if idx_meta.get("unique") and idx_meta.get("key") == [
+                    ("user_id", 1),
+                    ("date", -1),
+                ]:
+                    self._db["lifestyle_records"].drop_index(idx_name)
+
             self._db["lifestyle_records"].create_index(
-                [("user_id", ASCENDING), ("date", DESCENDING)],
-                unique=True,
+                [("user_id", ASCENDING), ("recorded_at", DESCENDING)]
+            )
+            self._db["lifestyle_records"].create_index(
+                [("user_id", ASCENDING), ("date", DESCENDING), ("category", ASCENDING)]
             )
             self._db["lifestyle_records"].create_index(
                 [("user_id", ASCENDING), ("submission_token", ASCENDING)],
                 sparse=True,
             )
-            self._db["analysis_history"].create_index(
-                [("user_id", ASCENDING), ("created_at", DESCENDING)]
-            )
+
+            # Measurements, analysis history, and AI conversations
             self._db["measurement_history"].create_index(
                 [("user_id", ASCENDING), ("recorded_at", ASCENDING)]
             )
+            self._db["analysis_history"].create_index(
+                [("user_id", ASCENDING), ("created_at", DESCENDING)]
+            )
+            self._db["ai_conversations"].create_index(
+                [("user_id", ASCENDING), ("updated_at", DESCENDING)]
+            )
         except PyMongoError:
-            # Index creation will be retried when MongoDB becomes reachable.
             pass
 
     def get_db(self) -> Database:

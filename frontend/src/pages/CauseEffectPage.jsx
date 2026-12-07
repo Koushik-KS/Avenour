@@ -7,11 +7,13 @@ import {
 } from "../components/common/StateFeedback";
 import { SystemIcon } from "../components/common/SystemIcon";
 import { useAvenour } from "../context/AvenourContext";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { avenourApi, extractApiError } from "../services/api";
 import { formatMinutesToHours } from "../utils/formatters";
 
 export function CauseEffectPage() {
-  const { userId, refreshTick } = useAvenour();
+  useDocumentTitle("Cause & Effect");
+  const { refreshTick } = useAvenour();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -21,7 +23,7 @@ export function CauseEffectPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await avenourApi.getCauseEffect(userId);
+      const res = await avenourApi.getCauseEffect();
       setData(res);
       if (res?.chains?.length && !selectedChainId) {
         setSelectedChainId(res.chains[0].id);
@@ -35,7 +37,7 @@ export function CauseEffectPage() {
 
   useEffect(() => {
     loadData();
-  }, [userId, refreshTick]);
+  }, [refreshTick]);
 
   if (loading) return <LoadingState message="Mapping cause-and-effect pathways..." />;
   if (error) return <ErrorState message={error} onRetry={loadData} />;
@@ -76,7 +78,6 @@ export function CauseEffectPage() {
         </p>
       </div>
 
-      {/* Factor Selector */}
       <div className="glass-panel p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -86,7 +87,7 @@ export function CauseEffectPage() {
             </h3>
           </div>
           <span className="text-xs text-slate-400">
-            Based on {data?.days_logged || 0} logged day(s)
+            Personal data across {data?.days_logged || 0} logged day(s)
           </span>
         </div>
 
@@ -111,13 +112,12 @@ export function CauseEffectPage() {
         </div>
       </div>
 
-      {/* Interactive 4-Step Flow Diagram */}
       {activeChain && (
         <div className="glass-panel p-6 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
             <div>
               <p className="text-[11px] uppercase tracking-wider text-cyan-400">
-                Established General Physiological Pathway
+                Educational Physiological Pathway
               </p>
               <h3 className="text-lg font-bold text-white">
                 {activeChain.lifestyle_factor}
@@ -137,10 +137,8 @@ export function CauseEffectPage() {
             </div>
           </div>
 
-          {/* Flow Nodes */}
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-7 lg:items-stretch">
-            {/* Step 1 */}
-            <div className="lg:col-span-1 rounded-2xl border border-cyan-500/40 bg-cyan-500/10 p-4 flex flex-col justify-between">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-9 lg:items-stretch">
+            <div className="lg:col-span-2 rounded-2xl border border-cyan-500/40 bg-cyan-500/10 p-4 flex flex-col justify-between">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-cyan-300">
                 1. Lifestyle Factor
               </span>
@@ -154,10 +152,9 @@ export function CauseEffectPage() {
               <FiArrowDown className="h-5 w-5 lg:hidden" />
             </div>
 
-            {/* Step 2 */}
             <div className="lg:col-span-2 rounded-2xl border border-slate-700/80 bg-charcoal-950/80 p-4 flex flex-col justify-between">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                2. Physiological Process
+                2. Physiological Mechanism
               </span>
               <p className="mt-2 text-xs leading-relaxed text-slate-200">
                 {activeChain.physiological_process}
@@ -169,39 +166,40 @@ export function CauseEffectPage() {
               <FiArrowDown className="h-5 w-5 lg:hidden" />
             </div>
 
-            {/* Step 3 + 4 */}
-            <div className="lg:col-span-2 grid grid-cols-1 gap-3">
-              <div className="rounded-2xl border border-red-500/40 bg-red-500/10 p-4 space-y-2">
+            <div className="lg:col-span-3 grid grid-cols-1 gap-3">
+              <div className="rounded-2xl border border-red-500/40 bg-red-500/10 p-4 space-y-1.5">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-red-300">
-                  3. Related Body System
+                  3. Related Body System & Short-Term Effect
                 </span>
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2">
                   <SystemIcon
                     systemId={activeChain.related_system_id}
-                    className="h-5 w-5 text-red-400"
+                    className="h-4 w-4 text-red-400"
                   />
                   <p className="text-sm font-semibold text-white">
                     {activeChain.related_system_name}
                   </p>
                 </div>
+                <p className="text-xs leading-relaxed text-slate-200">
+                  {activeChain.possible_effect}
+                </p>
               </div>
 
               <div className="rounded-2xl border border-slate-700/80 bg-charcoal-950/80 p-4 space-y-1.5">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-cyan-300">
-                  4. Possible Effect
+                  4. Possible Long-Term Relationship
                 </span>
                 <p className="text-xs leading-relaxed text-slate-200">
-                  {activeChain.possible_effect}
+                  {activeChain.long_term_relationship}
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Evidence Distinction */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 pt-2">
             <div className="rounded-xl border border-slate-800 bg-charcoal-950/70 p-4 space-y-1.5">
               <p className="text-xs font-semibold text-cyan-300">
-                Established General Relationship
+                Established General Evidence Scope
               </p>
               <p className="text-xs leading-relaxed text-slate-300">
                 {activeChain.general_evidence_note}
@@ -209,7 +207,7 @@ export function CauseEffectPage() {
             </div>
             <div className="rounded-xl border border-slate-800 bg-charcoal-950/70 p-4 space-y-1.5">
               <p className="text-xs font-semibold text-red-300">
-                Individual Context Note
+                Personal Context Distinction
               </p>
               <p className="text-xs leading-relaxed text-slate-300">
                 {activeChain.has_user_data ? (
@@ -218,8 +216,8 @@ export function CauseEffectPage() {
                     <strong className="text-white">
                       {formatObserved(activeChain)}
                     </strong>
-                    . Observing a personal trend alongside a lifestyle habit does
-                    not by itself prove medical causation.
+                    . Observing a personal metric alongside a pathway does not
+                    prove individual medical causation.
                   </>
                 ) : (
                   <>
@@ -228,9 +226,9 @@ export function CauseEffectPage() {
                       to="/lifestyle"
                       className="text-cyan-400 hover:underline"
                     >
-                      Log daily records
+                      Log records
                     </Link>{" "}
-                    to compare your personal baseline with this pathway.
+                    to compare your baseline with this pathway.
                   </>
                 )}
               </p>

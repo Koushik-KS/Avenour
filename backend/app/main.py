@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import logging
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -7,14 +8,21 @@ from pymongo.errors import PyMongoError
 from app.core.config import settings
 from app.core.database import mongo_manager
 from app.routes.ai import router as ai_router
+from app.routes.auth import router as auth_router
 from app.routes.dashboard import router as dashboard_router
 from app.routes.insights import router as insights_router
 from app.routes.lifestyle import router as lifestyle_router
 from app.routes.profile import router as profile_router
+from app.services.gemini_service import is_gemini_configured
+
+logger = logging.getLogger("avenour")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    warnings = settings.validate_startup()
+    for w in warnings:
+        logger.warning(w)
     mongo_manager.connect()
     yield
     mongo_manager.close()
@@ -61,12 +69,13 @@ def health_check():
     return {
         "status": "ok" if db_ok else "degraded",
         "database_connected": db_ok,
-        "gemini_configured": bool((settings.gemini_api_key or "").strip()),
+        "gemini_configured": is_gemini_configured(),
         "app": settings.app_name,
         "version": settings.app_version,
     }
 
 
+app.include_router(auth_router)
 app.include_router(profile_router)
 app.include_router(lifestyle_router)
 app.include_router(dashboard_router)

@@ -1,72 +1,187 @@
+from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from pymongo.database import Database
 
 from app.core.database import get_database
-from app.schemas.analysis import AIChatRequest, AIChatResponse
-from app.services.analytics_service import compute_lifestyle_aggregates
-from app.services.gemini_service import (
-    EDUCATIONAL_DISCLAIMER,
-    GeminiUnavailableError,
-    generate_ai_chat_reply,
+from app.core.security import get_current_user
+from app.schemas.analysis import (
+    AIChatRequest,
+    AIChatResponse,
+    ConversationCreateRequest,
+    ConversationDetailResponse,
+    ConversationMessageRequest,
+    ConversationSummaryResponse,
 )
-from app.services.lifestyle_service import list_lifestyle_records
-from app.services.profile_service import get_profile
+from app.services.ai_conversation_service import (
+    ConversationNotFoundError,
+    InvalidConversationIdError,
+    create_conversation,
+    delete_conversation,
+    get_conversation,
+    list_conversations,
+    send_message_to_conversation,
+)
+from app.services.gemini_service import EDUCATIONAL_DISCLAIMER, GeminiUnavailableError
 
 router = APIRouter(prefix="/api/ai", tags=["AI Assistant"])
+
+
+@router.get("/conversations", response_model=List[ConversationSummaryResponse])
+def get_user_conversations(
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_database),
+):
+    return list_conversations(db, user_id=current_user["id"])
+
+
+@router.post(
+    "/conversations",
+    response_model=ConversationDetailResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def start_conversation(
+    payload: ConversationCreateRequest,
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_database),
+):
+    return create_conversation(
+        db,
+        user_id=current_user["id"],
+        title=payload.title,
+        page_context=payload.page_context,
+    )
+
+
+@router.get(
+    "/conversations/{conversation_id}",
+    response_model=ConversationDetailResponse,
+)
+def read_conversation(
+    conversation_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_database),
+):
+    try:
+        return get_conversation(
+            db, user_id=current_user["id"], conversation_id=conversation_id
+        )
+    except InvalidConversationIdError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+    except ConversationNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+
+
+@router.post(
+    "/conversations/{conversation_id}/messages",
+    response_model=AIChatResponse,
+)
+def post_conversation_message(
+    conversation_id: str,
+    payload: ConversationMessageRequest,
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_database),
+):
+    try:
+        updated, reply, context_used = send_message_to_conversation(
+            db=db,
+            user_id=current_user["id"],
+            conversation_id=conversation_id,
+            user_message=payload.message,
+            page_context=payload.page_context,
+            page_path=payload.page_path,
+            email=current_user["email"],
+        )
+        return AIChatResponse(
+            reply=reply,
+            conversation_id=updated["id"],
+            ai_generated=True,
+            context_used=context_used,
+            disclaimer=EDUCATIONAL_DISCLAIMER,
+        )
+    except InvalidConversationIdError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+    except ConversationNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+    except GeminiUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+        ) from exc
+
+
+@router.delete("/conversations/{conversation_id}")
+def remove_conversation(
+    conversation_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_database),
+):
+    try:
+        delete_conversation(
+            db, user_id=current_user["id"], conversation_id=conversation_id
+        )
+        return {"status": "deleted", "id": conversation_id}
+    except InvalidConversationIdError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+    except ConversationNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
 
 
 @router.post("/chat", response_model=AIChatResponse)
 def ai_chat(
     payload: AIChatRequest,
+    current_user: dict = Depends(get_current_user),
     db: Database = Depends(get_database),
 ):
-    profile = get_profile(db, user_id=payload.user_id)
-    settings_flags = profile.get("settings", {})
-    share_profile = settings_flags.get("share_profile_with_ai", True)
-    share_lifestyle = settings_flags.get("share_lifestyle_with_ai", True)
-
-    profile_context = None
-    if share_profile and profile.get("exists"):
-        profile_context = {
-            "name": profile.get("personal_info", {}).get("name"),
-            "age": profile.get("personal_info", {}).get("age"),
-            "body_baseline": profile.get("body_baseline"),
-            "lifestyle_baseline": profile.get("lifestyle_baseline"),
-            "measurement_units": settings_flags.get("measurement_units", "metric"),
-        }
-
-    lifestyle_summary = {"available": False}
-    if share_lifestyle:
-        recent_records = list_lifestyle_records(db, user_id=payload.user_id, limit=7)
-        if recent_records:
-            lifestyle_summary = {
-                "available": True,
-                "latest_record_date": recent_records[0]["date"],
-                "recent_7_day_aggregates": compute_lifestyle_aggregates(recent_records),
-            }
-
+    """Persist chat inside a conversation (creating one automatically if omitted)."""
+    conv_id = payload.conversation_id
     try:
-        reply = generate_ai_chat_reply(
+        if conv_id:
+            get_conversation(db, user_id=current_user["id"], conversation_id=conv_id)
+        else:
+            created = create_conversation(
+                db,
+                user_id=current_user["id"],
+                page_context=payload.page_context,
+            )
+            conv_id = created["id"]
+
+        updated, reply, context_used = send_message_to_conversation(
+            db=db,
+            user_id=current_user["id"],
+            conversation_id=conv_id,
             user_message=payload.message,
             page_context=payload.page_context,
             page_path=payload.page_path,
-            profile_context=profile_context,
-            recent_lifestyle_summary=lifestyle_summary,
-            history=[item.model_dump() for item in payload.history],
+            email=current_user["email"],
         )
+    except InvalidConversationIdError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+    except ConversationNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
     except GeminiUnavailableError as exc:
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(exc),
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
         ) from exc
 
     return AIChatResponse(
         reply=reply,
+        conversation_id=updated["id"],
         ai_generated=True,
-        context_used={
-            "page_context": payload.page_context,
-            "profile_included": profile_context is not None,
-            "lifestyle_included": bool(lifestyle_summary.get("available")),
-        },
+        context_used=context_used,
         disclaimer=EDUCATIONAL_DISCLAIMER,
     )
