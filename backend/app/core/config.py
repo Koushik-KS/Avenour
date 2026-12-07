@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     mongodb_uri: str = "mongodb://localhost:27017"
     mongodb_database: str = "avenour"
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     frontend_url: str = "http://localhost:5173"
     jwt_secret: str = ""
     jwt_algorithm: str = "HS256"

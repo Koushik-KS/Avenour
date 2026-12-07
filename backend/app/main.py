@@ -67,6 +67,17 @@ async def pymongo_exception_handler(request: Request, exc: PyMongoError):
     )
 
 
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={
+            "detail": "An unexpected server error occurred. Please check backend logs and try again."
+        },
+    )
+
+
 @app.get("/api/health", tags=["Health"])
 def health_check(request: Request, check_gemini: bool = False):
     db_ok = mongo_manager.ping()

@@ -5,11 +5,33 @@ from bson import ObjectId
 from bson.errors import InvalidId
 from google import genai
 from google.genai import types
+from pydantic import BaseModel
 from pymongo.database import Database
 
 from app.core.config import settings
 from app.core.security import decrypt_secret, encrypt_secret
-from app.schemas.lifestyle import FoodImageAnalysisResponse
+from app.schemas.lifestyle import FoodImageAnalysisResponse, ScannedFoodItem
+
+
+class _GeminiFoodItemSchema(BaseModel):
+    food_name: str
+    estimated_serving_quantity: str
+    estimated_calories: Optional[float]
+    estimated_protein_g: Optional[float]
+    estimated_carbs_g: Optional[float]
+    estimated_fat_g: Optional[float]
+
+
+class _GeminiFoodAnalysisSchema(BaseModel):
+    is_food_detected: bool
+    summary_food_name: str
+    estimated_serving_quantity: str
+    estimated_calories: Optional[float]
+    estimated_protein_g: Optional[float]
+    estimated_carbs_g: Optional[float]
+    estimated_fat_g: Optional[float]
+    items: List[_GeminiFoodItemSchema]
+    estimation_notes: str
 
 
 EDUCATIONAL_DISCLAIMER = (
@@ -115,6 +137,11 @@ def validate_gemini_api_key(api_key: str) -> Dict[str, Any]:
     try:
         client = genai.Client(api_key=cleaned)
         client.models.get(model=active_model)
+        client.models.generate_content(
+            model=active_model,
+            contents="ok",
+            config=types.GenerateContentConfig(max_output_tokens=1),
+        )
         return {
             "valid": True,
             "gemini_model": active_model,
@@ -424,7 +451,7 @@ def analyze_food_image_nutrition(
             config=types.GenerateContentConfig(
                 system_instruction=system_instruction,
                 response_mime_type="application/json",
-                response_schema=FoodImageAnalysisResponse,
+                response_schema=_GeminiFoodAnalysisSchema,
                 temperature=0.2,
             ),
         )
@@ -432,9 +459,29 @@ def analyze_food_image_nutrition(
         if not raw_text:
             raise GeminiUnavailableError("Gemini returned an empty food analysis response.")
 
-        parsed = FoodImageAnalysisResponse.model_validate_json(raw_text)
-        parsed.ai_estimated = True
-        return parsed
+        raw_parsed = _GeminiFoodAnalysisSchema.model_validate_json(raw_text)
+        return FoodImageAnalysisResponse(
+            is_food_detected=raw_parsed.is_food_detected,
+            summary_food_name=raw_parsed.summary_food_name,
+            estimated_serving_quantity=raw_parsed.estimated_serving_quantity,
+            estimated_calories=raw_parsed.estimated_calories,
+            estimated_protein_g=raw_parsed.estimated_protein_g,
+            estimated_carbs_g=raw_parsed.estimated_carbs_g,
+            estimated_fat_g=raw_parsed.estimated_fat_g,
+            items=[
+                ScannedFoodItem(
+                    food_name=item.food_name,
+                    estimated_serving_quantity=item.estimated_serving_quantity,
+                    estimated_calories=item.estimated_calories,
+                    estimated_protein_g=item.estimated_protein_g,
+                    estimated_carbs_g=item.estimated_carbs_g,
+                    estimated_fat_g=item.estimated_fat_g,
+                )
+                for item in raw_parsed.items
+            ],
+            estimation_notes=raw_parsed.estimation_notes,
+            ai_estimated=True,
+        )
     except GeminiUnavailableError:
         raise
     except Exception as exc:

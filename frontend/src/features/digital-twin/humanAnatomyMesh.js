@@ -2,9 +2,8 @@ import * as THREE from "three";
 
 /**
  * Build a smooth lofted anatomical mesh from a list of cross-section rings.
- * Each ring: { y, rx, rz, cx = 0, cz = 0, pinchBack = 0, pinchFront = 0 }
  */
-export function buildLoftedAnatomyGeometry(rings, radialSegments = 28) {
+export function buildLoftedAnatomyGeometry(rings, radialSegments = 32) {
   const positions = [];
   const indices = [];
 
@@ -43,7 +42,6 @@ export function buildLoftedAnatomyGeometry(rings, radialSegments = 28) {
     }
   }
 
-  // Cap bottom and top
   const bottomCenterIdx = positions.length / 3;
   const first = rings[0];
   positions.push(first.cx || 0, first.y, first.cz || 0);
@@ -67,10 +65,9 @@ export function buildLoftedAnatomyGeometry(rings, radialSegments = 28) {
 }
 
 /**
- * Build a smooth lofted limb along a 3D centerline curve of control points:
- * points: [{ x, y, z, rx, rz }]
+ * Build a smooth lofted limb along a 3D centerline curve of control points.
  */
-export function buildLimbGeometry(points, radialSegments = 20) {
+export function buildLimbGeometry(points, radialSegments = 22) {
   const positions = [];
   const indices = [];
   const stride = radialSegments + 1;
@@ -100,12 +97,9 @@ export function buildLimbGeometry(points, radialSegments = 20) {
       const cosT = Math.cos(theta);
       const sinT = Math.sin(theta);
 
-      const vx =
-        p.x + binormal.x * cosT * p.rx + normal.x * sinT * p.rz;
-      const vy =
-        p.y + binormal.y * cosT * p.rx + normal.y * sinT * p.rz;
-      const vz =
-        p.z + binormal.z * cosT * p.rx + normal.z * sinT * p.rz;
+      const vx = p.x + binormal.x * cosT * p.rx + normal.x * sinT * p.rz;
+      const vy = p.y + binormal.y * cosT * p.rx + normal.y * sinT * p.rz;
+      const vz = p.z + binormal.z * cosT * p.rx + normal.z * sinT * p.rz;
       positions.push(vx, vy, vz);
     }
   }
@@ -142,81 +136,83 @@ export function buildLimbGeometry(points, radialSegments = 20) {
   return geom;
 }
 
+/**
+ * Outer translucent cyan anatomical body shell (natural human proportions).
+ */
 export function createHumanAnatomyGeometries() {
-  // Normalized full human height ~ 1.76 units (y: -0.88 feet to +0.88 crown)
   const head = buildLoftedAnatomyGeometry([
-    { y: 0.635, rx: 0.036, rz: 0.042, cz: 0.018 }, // chin
-    { y: 0.665, rx: 0.056, rz: 0.068, cz: 0.015, frontPull: 0.012 }, // jaw
-    { y: 0.705, rx: 0.068, rz: 0.082, cz: 0.008, frontPull: 0.014 }, // cheekbones / nose level
-    { y: 0.755, rx: 0.074, rz: 0.09, cz: 0.002, frontPull: 0.006 }, // brow / cranium
-    { y: 0.805, rx: 0.071, rz: 0.086, cz: -0.004 }, // upper cranium
-    { y: 0.85, rx: 0.052, rz: 0.064, cz: -0.005 }, // crown taper
-    { y: 0.875, rx: 0.022, rz: 0.028, cz: -0.005 }, // vertex
+    { y: 0.635, rx: 0.04, rz: 0.046, cz: 0.015 },
+    { y: 0.665, rx: 0.058, rz: 0.072, cz: 0.014, frontPull: 0.014 },
+    { y: 0.71, rx: 0.072, rz: 0.088, cz: 0.008, frontPull: 0.016 },
+    { y: 0.76, rx: 0.079, rz: 0.095, cz: 0.002, frontPull: 0.008 },
+    { y: 0.81, rx: 0.075, rz: 0.091, cz: -0.004 },
+    { y: 0.855, rx: 0.056, rz: 0.068, cz: -0.005 },
+    { y: 0.882, rx: 0.024, rz: 0.03, cz: -0.005 },
   ]);
 
   const neckShoulders = buildLoftedAnatomyGeometry([
-    { y: 0.495, rx: 0.195, rz: 0.1, cz: -0.005, frontPull: 0.012 }, // shoulder/clavicle line
-    { y: 0.535, rx: 0.135, rz: 0.075, cz: -0.008 }, // upper trapezius
-    { y: 0.568, rx: 0.062, rz: 0.056, cz: -0.004 }, // neck base
-    { y: 0.615, rx: 0.052, rz: 0.052, cz: 0.002 }, // mid neck
-    { y: 0.648, rx: 0.05, rz: 0.052, cz: 0.006 }, // sub-jaw
+    { y: 0.49, rx: 0.215, rz: 0.11, cz: -0.004, frontPull: 0.014 },
+    { y: 0.535, rx: 0.142, rz: 0.082, cz: -0.008 },
+    { y: 0.568, rx: 0.068, rz: 0.062, cz: -0.004 },
+    { y: 0.615, rx: 0.057, rz: 0.057, cz: 0.002 },
+    { y: 0.65, rx: 0.055, rz: 0.056, cz: 0.006 },
   ]);
 
   const chestThorax = buildLoftedAnatomyGeometry([
-    { y: 0.27, rx: 0.145, rz: 0.095, cz: 0.0, frontPull: 0.01, backFlat: 0.12 }, // lower ribcage
-    { y: 0.34, rx: 0.162, rz: 0.108, cz: 0.004, frontPull: 0.018, backFlat: 0.15 }, // mid chest
-    { y: 0.42, rx: 0.184, rz: 0.114, cz: 0.005, frontPull: 0.02, backFlat: 0.16 }, // pectorals / upper ribcage
-    { y: 0.495, rx: 0.195, rz: 0.1, cz: -0.005, frontPull: 0.012, backFlat: 0.12 }, // clavicle junction
+    { y: 0.27, rx: 0.158, rz: 0.105, cz: 0.0, frontPull: 0.012, backFlat: 0.12 },
+    { y: 0.34, rx: 0.178, rz: 0.118, cz: 0.004, frontPull: 0.02, backFlat: 0.15 },
+    { y: 0.42, rx: 0.202, rz: 0.124, cz: 0.005, frontPull: 0.022, backFlat: 0.16 },
+    { y: 0.49, rx: 0.215, rz: 0.11, cz: -0.004, frontPull: 0.014, backFlat: 0.12 },
   ]);
 
   const abdomenCore = buildLoftedAnatomyGeometry([
-    { y: 0.01, rx: 0.165, rz: 0.104, cz: 0.0, frontPull: 0.008, backFlat: 0.1 }, // pelvis / hip crest
-    { y: 0.085, rx: 0.15, rz: 0.096, cz: 0.004, frontPull: 0.012 }, // iliac waist
-    { y: 0.165, rx: 0.138, rz: 0.092, cz: 0.006, frontPull: 0.012 }, // navel / waist
-    { y: 0.27, rx: 0.145, rz: 0.095, cz: 0.0, frontPull: 0.01 }, // solar plexus
+    { y: 0.01, rx: 0.175, rz: 0.112, cz: 0.0, frontPull: 0.01, backFlat: 0.1 },
+    { y: 0.085, rx: 0.16, rz: 0.104, cz: 0.004, frontPull: 0.012 },
+    { y: 0.165, rx: 0.148, rz: 0.098, cz: 0.006, frontPull: 0.012 },
+    { y: 0.27, rx: 0.158, rz: 0.105, cz: 0.0, frontPull: 0.012 },
   ]);
 
   const pelvis = buildLoftedAnatomyGeometry([
-    { y: -0.07, rx: 0.155, rz: 0.1, cz: -0.005 },
-    { y: -0.025, rx: 0.168, rz: 0.108, cz: -0.003 },
-    { y: 0.015, rx: 0.165, rz: 0.104, cz: 0.0 },
+    { y: -0.075, rx: 0.165, rz: 0.108, cz: -0.005 },
+    { y: -0.025, rx: 0.178, rz: 0.115, cz: -0.003 },
+    { y: 0.015, rx: 0.175, rz: 0.112, cz: 0.0 },
   ]);
 
   const makeArm = (side) =>
     buildLimbGeometry([
-      { x: side * 0.195, y: 0.47, z: -0.005, rx: 0.056, rz: 0.056 }, // deltoid cap
-      { x: side * 0.228, y: 0.41, z: -0.006, rx: 0.05, rz: 0.052 }, // upper deltoid
-      { x: side * 0.244, y: 0.31, z: -0.004, rx: 0.044, rz: 0.046 }, // bicep/tricep
-      { x: side * 0.258, y: 0.205, z: -0.002, rx: 0.039, rz: 0.04 }, // elbow
-      { x: side * 0.274, y: 0.11, z: 0.01, rx: 0.038, rz: 0.036 }, // upper forearm
-      { x: side * 0.288, y: 0.01, z: 0.022, rx: 0.028, rz: 0.025 }, // wrist
+      { x: side * 0.205, y: 0.47, z: -0.004, rx: 0.062, rz: 0.062 },
+      { x: side * 0.242, y: 0.41, z: -0.006, rx: 0.056, rz: 0.058 },
+      { x: side * 0.262, y: 0.31, z: -0.004, rx: 0.049, rz: 0.051 },
+      { x: side * 0.278, y: 0.205, z: -0.002, rx: 0.043, rz: 0.044 },
+      { x: side * 0.296, y: 0.11, z: 0.01, rx: 0.042, rz: 0.04 },
+      { x: side * 0.312, y: 0.01, z: 0.02, rx: 0.031, rz: 0.028 },
     ]);
 
   const makeHand = (side) =>
     buildLimbGeometry([
-      { x: side * 0.288, y: 0.01, z: 0.022, rx: 0.027, rz: 0.022 }, // wrist
-      { x: side * 0.296, y: -0.04, z: 0.026, rx: 0.034, rz: 0.017 }, // palm
-      { x: side * 0.301, y: -0.09, z: 0.028, rx: 0.03, rz: 0.013 }, // knuckles
-      { x: side * 0.303, y: -0.145, z: 0.027, rx: 0.019, rz: 0.009 }, // fingers
+      { x: side * 0.312, y: 0.01, z: 0.02, rx: 0.03, rz: 0.024 },
+      { x: side * 0.322, y: -0.042, z: 0.024, rx: 0.037, rz: 0.019 },
+      { x: side * 0.328, y: -0.095, z: 0.026, rx: 0.034, rz: 0.015 },
+      { x: side * 0.332, y: -0.152, z: 0.025, rx: 0.022, rz: 0.011 },
     ]);
 
   const makeLeg = (side) =>
     buildLimbGeometry([
-      { x: side * 0.095, y: -0.035, z: -0.002, rx: 0.084, rz: 0.088 }, // hip socket
-      { x: side * 0.1, y: -0.16, z: 0.004, rx: 0.076, rz: 0.08 }, // upper thigh / quad
-      { x: side * 0.098, y: -0.31, z: 0.004, rx: 0.062, rz: 0.064 }, // lower thigh
-      { x: side * 0.096, y: -0.43, z: 0.006, rx: 0.052, rz: 0.054 }, // knee
-      { x: side * 0.095, y: -0.54, z: -0.006, rx: 0.055, rz: 0.058 }, // gastrocnemius calf
-      { x: side * 0.093, y: -0.68, z: -0.01, rx: 0.041, rz: 0.042 }, // lower shin
-      { x: side * 0.092, y: -0.8, z: -0.008, rx: 0.033, rz: 0.035 }, // ankle
+      { x: side * 0.098, y: -0.035, z: -0.002, rx: 0.09, rz: 0.094 },
+      { x: side * 0.104, y: -0.16, z: 0.004, rx: 0.082, rz: 0.086 },
+      { x: side * 0.102, y: -0.31, z: 0.004, rx: 0.067, rz: 0.069 },
+      { x: side * 0.1, y: -0.43, z: 0.006, rx: 0.056, rz: 0.058 },
+      { x: side * 0.098, y: -0.54, z: -0.006, rx: 0.059, rz: 0.062 },
+      { x: side * 0.096, y: -0.68, z: -0.01, rx: 0.045, rz: 0.046 },
+      { x: side * 0.095, y: -0.8, z: -0.008, rx: 0.036, rz: 0.038 },
     ]);
 
   const makeFoot = (side) =>
     buildLimbGeometry([
-      { x: side * 0.092, y: -0.805, z: -0.016, rx: 0.034, rz: 0.034 }, // ankle/heel
-      { x: side * 0.093, y: -0.848, z: 0.012, rx: 0.038, rz: 0.028 }, // arch
-      { x: side * 0.095, y: -0.862, z: 0.068, rx: 0.042, rz: 0.021 }, // forefoot
-      { x: side * 0.096, y: -0.866, z: 0.118, rx: 0.032, rz: 0.014 }, // toes
+      { x: side * 0.095, y: -0.805, z: -0.016, rx: 0.037, rz: 0.037 },
+      { x: side * 0.096, y: -0.848, z: 0.012, rx: 0.041, rz: 0.03 },
+      { x: side * 0.098, y: -0.862, z: 0.068, rx: 0.045, rz: 0.023 },
+      { x: side * 0.099, y: -0.866, z: 0.12, rx: 0.035, rz: 0.015 },
     ]);
 
   return {

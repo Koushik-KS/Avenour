@@ -45,6 +45,7 @@ MAX_IMAGE_BYTES = 8 * 1024 * 1024
 async def scan_food_image(
     image: UploadFile = File(...),
     current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_database),
 ):
     content_type = (image.content_type or "").lower().split(";")[0].strip()
     if content_type not in ALLOWED_IMAGE_TYPES:

@@ -11,6 +11,8 @@ import {
 } from "react-icons/fi";
 import * as THREE from "three";
 import { createHumanAnatomyGeometries } from "./humanAnatomyMesh";
+import { createOrganGeometries } from "./humanOrgansMesh";
+import { createSkeletonGeometries } from "./humanSkeletonMesh";
 
 const REGION_SYSTEM_MAP = {
   head_brain: ["nervous", "endocrine", "cardiovascular", "integumentary"],
@@ -24,160 +26,507 @@ const REGION_SYSTEM_MAP = {
   feet: ["musculoskeletal", "nervous", "integumentary"],
 };
 
-function InternalOrganOverlays({ selectedSystem, selectedRegion, xrayMode }) {
+function createFresnelShellMaterial({
+  rimColor = "#22d3ee",
+  fillColor = "#06b6d4",
+  rimPower = 2.1,
+  rimIntensity = 1.0,
+  fillOpacity = 0.08,
+}) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uRimColor: { value: new THREE.Color(rimColor) },
+      uFillColor: { value: new THREE.Color(fillColor) },
+      uRimPower: { value: rimPower },
+      uRimIntensity: { value: rimIntensity },
+      uFillOpacity: { value: fillOpacity },
+    },
+    vertexShader: `
+      varying vec3 vNormal;
+      varying vec3 vViewPosition;
+      void main() {
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalize(normalMatrix * normal);
+        vViewPosition = -mvPosition.xyz;
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uRimColor;
+      uniform vec3 uFillColor;
+      uniform float uRimPower;
+      uniform float uRimIntensity;
+      uniform float uFillOpacity;
+      varying vec3 vNormal;
+      varying vec3 vViewPosition;
+      void main() {
+        vec3 normal = normalize(vNormal);
+        vec3 viewDir = normalize(vViewPosition);
+        float fresnel = pow(1.0 - clamp(abs(dot(normal, viewDir)), 0.0, 1.0), uRimPower);
+        vec3 color = mix(uFillColor, uRimColor, fresnel) * (0.45 + fresnel * uRimIntensity);
+        float alpha = clamp(uFillOpacity + fresnel * 0.85, 0.0, 0.92);
+        gl_FragColor = vec4(color, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.FrontSide,
+  });
+}
+
+function AnatomicalSkeletonGroup({ skeleton, selectedSystem, selectedRegion, xrayMode }) {
+  const isMusculo = selectedSystem === "musculoskeletal";
+  const isHead = selectedRegion === "head_brain";
+  const isChest = selectedRegion === "chest_thorax";
+  const isSpine = selectedRegion === "spine_back";
+  const isArms = selectedRegion === "upper_limbs" || selectedRegion === "hands";
+  const isLegs = selectedRegion === "lower_limbs" || selectedRegion === "feet";
+
+  const boneMaterialProps = (highlighted = false) => ({
+    color: highlighted ? "#f7f1e3" : "#ddd3be",
+    emissive: highlighted ? "#22d3ee" : "#1e293b",
+    emissiveIntensity: highlighted ? 0.28 : 0.06,
+    roughness: 0.45,
+    metalness: 0.08,
+    transparent: xrayMode ? false : true,
+    opacity: xrayMode ? 1 : 0.92,
+  });
+
+  return (
+    <group>
+      {/* Skull: Cranium, Maxilla/Mandible, Eye Orbits, Nasal Cavity, Teeth */}
+      <group>
+        <mesh geometry={skeleton.cranium}>
+          <meshStandardMaterial {...boneMaterialProps(isMusculo || isHead)} />
+        </mesh>
+        <mesh geometry={skeleton.maxillaJaw}>
+          <meshStandardMaterial {...boneMaterialProps(isMusculo || isHead)} />
+        </mesh>
+        {/* Eye Orbits */}
+        <mesh position={[-0.024, 0.742, 0.056]} scale={[1.1, 0.88, 0.7]}>
+          <sphereGeometry args={[0.015, 14, 14]} />
+          <meshStandardMaterial color="#0b1018" roughness={0.9} />
+        </mesh>
+        <mesh position={[0.024, 0.742, 0.056]} scale={[1.1, 0.88, 0.7]}>
+          <sphereGeometry args={[0.015, 14, 14]} />
+          <meshStandardMaterial color="#0b1018" roughness={0.9} />
+        </mesh>
+        {/* Nasal Piriform Aperture */}
+        <mesh position={[0, 0.715, 0.066]} scale={[0.7, 1.3, 0.6]}>
+          <coneGeometry args={[0.011, 0.022, 6]} />
+          <meshStandardMaterial color="#0b1018" roughness={0.9} />
+        </mesh>
+        {/* Dental Arch (Upper & Lower Teeth hint) */}
+        <mesh position={[0, 0.682, 0.058]} rotation={[0.1, 0, 0]}>
+          <torusGeometry args={[0.021, 0.0055, 8, 16, Math.PI]} />
+          <meshStandardMaterial color="#f1ede4" roughness={0.3} />
+        </mesh>
+      </group>
+
+      {/* 24 Articulated Vertebrae + Sacrum */}
+      <group>
+        {Array.from({ length: 22 }).map((_, idx) => {
+          const y = 0.625 - idx * 0.027;
+          const zCurve =
+            idx < 6
+              ? -0.022
+              : idx < 16
+              ? -0.048 - Math.sin(((idx - 6) / 10) * Math.PI) * 0.012
+              : -0.042;
+          return (
+            <mesh key={idx} position={[0, y, zCurve]}>
+              <cylinderGeometry args={[0.014, 0.015, 0.018, 12]} />
+              <meshStandardMaterial {...boneMaterialProps(isMusculo || isSpine)} />
+            </mesh>
+          );
+        })}
+        <mesh geometry={skeleton.sacrum}>
+          <meshStandardMaterial {...boneMaterialProps(isMusculo || isSpine)} />
+        </mesh>
+      </group>
+
+      {/* Sternum, Clavicles, and 10 Pairs of Curved Ribs */}
+      <mesh geometry={skeleton.sternum}>
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isChest)} />
+      </mesh>
+      <mesh geometry={skeleton.leftClavicle}>
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isChest)} />
+      </mesh>
+      <mesh geometry={skeleton.rightClavicle}>
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isChest)} />
+      </mesh>
+      {skeleton.ribs.map((ribGeom, idx) => (
+        <mesh key={idx} geometry={ribGeom}>
+          <meshStandardMaterial {...boneMaterialProps(isMusculo || isChest)} />
+        </mesh>
+      ))}
+
+      {/* Pelvis */}
+      <mesh geometry={skeleton.leftIlium}>
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isLegs)} />
+      </mesh>
+      <mesh geometry={skeleton.rightIlium}>
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isLegs)} />
+      </mesh>
+
+      {/* Upper Limb & Hand Bones */}
+      <mesh geometry={skeleton.leftHumerus}>
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isArms)} />
+      </mesh>
+      <mesh geometry={skeleton.rightHumerus}>
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isArms)} />
+      </mesh>
+      <mesh geometry={skeleton.leftRadius}>
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isArms)} />
+      </mesh>
+      <mesh geometry={skeleton.rightRadius}>
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isArms)} />
+      </mesh>
+      <mesh geometry={skeleton.leftUlna}>
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isArms)} />
+      </mesh>
+      <mesh geometry={skeleton.rightUlna}>
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isArms)} />
+      </mesh>
+      {skeleton.handBones.map((geom, idx) => (
+        <mesh key={idx} geometry={geom}>
+          <meshStandardMaterial {...boneMaterialProps(isMusculo || isArms)} />
+        </mesh>
+      ))}
+
+      {/* Lower Limb, Patella & Foot Bones */}
+      <mesh geometry={skeleton.leftFemur}>
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isLegs)} />
+      </mesh>
+      <mesh geometry={skeleton.rightFemur}>
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isLegs)} />
+      </mesh>
+      <mesh position={[-0.098, -0.422, 0.03]}>
+        <sphereGeometry args={[0.015, 12, 12]} />
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isLegs)} />
+      </mesh>
+      <mesh position={[0.098, -0.422, 0.03]}>
+        <sphereGeometry args={[0.015, 12, 12]} />
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isLegs)} />
+      </mesh>
+      <mesh geometry={skeleton.leftTibia}>
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isLegs)} />
+      </mesh>
+      <mesh geometry={skeleton.rightTibia}>
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isLegs)} />
+      </mesh>
+      <mesh geometry={skeleton.leftFibula}>
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isLegs)} />
+      </mesh>
+      <mesh geometry={skeleton.rightFibula}>
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isLegs)} />
+      </mesh>
+      <mesh geometry={skeleton.leftFootSkeleton}>
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isLegs)} />
+      </mesh>
+      <mesh geometry={skeleton.rightFootSkeleton}>
+        <meshStandardMaterial {...boneMaterialProps(isMusculo || isLegs)} />
+      </mesh>
+    </group>
+  );
+}
+
+function AnatomicalOrgansGroup({
+  organs,
+  selectedSystem,
+  selectedRegion,
+  onSelectRegion,
+}) {
   const heartRef = useRef();
   const lungsRef = useRef();
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
     if (heartRef.current) {
-      const pulse = 1 + Math.sin(t * 4.2) * 0.045;
+      const pulse = 1 + Math.sin(t * 4.2) * 0.04;
       heartRef.current.scale.set(pulse, pulse, pulse);
     }
     if (lungsRef.current) {
-      const breath = 1 + Math.sin(t * 1.4) * 0.03;
-      lungsRef.current.scale.set(breath, 1 + (breath - 1) * 0.5, breath);
+      const breath = 1 + Math.sin(t * 1.4) * 0.025;
+      lungsRef.current.scale.set(breath, 1 + (breath - 1) * 0.45, breath);
     }
   });
 
   const isSys = (id) => selectedSystem === id;
-  const baseOpacity = xrayMode ? 0.85 : 0.45;
 
   return (
     <group>
-      {/* Brain / Cranial Nervous Core */}
-      <group position={[0, 0.755, 0.002]}>
-        <mesh position={[-0.018, 0, 0]}>
-          <sphereGeometry args={[0.032, 20, 20]} />
+      {/* Brain & Spinal Cord (Nervous System) */}
+      <group
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelectRegion?.("head_brain");
+        }}
+      >
+        <mesh geometry={organs.leftBrain}>
           <meshStandardMaterial
-            color={
-              isSys("nervous") || isSys("endocrine") || selectedRegion === "head_brain"
-                ? "#22d3ee"
-                : "#38bdf8"
-            }
-            emissive={
-              isSys("nervous") || isSys("endocrine") ? "#06b6d4" : "#0e7490"
-            }
-            emissiveIntensity={isSys("nervous") || isSys("endocrine") ? 1.4 : 0.45}
+            color={isSys("nervous") ? "#38bdf8" : "#67e8f9"}
+            emissive={isSys("nervous") ? "#06b6d4" : "#0e7490"}
+            emissiveIntensity={isSys("nervous") ? 1.15 : 0.35}
+            roughness={0.45}
             transparent
-            opacity={baseOpacity}
+            opacity={0.78}
           />
         </mesh>
-        <mesh position={[0.018, 0, 0]}>
-          <sphereGeometry args={[0.032, 20, 20]} />
+        <mesh geometry={organs.rightBrain}>
           <meshStandardMaterial
-            color={
-              isSys("nervous") || isSys("endocrine") || selectedRegion === "head_brain"
-                ? "#22d3ee"
-                : "#38bdf8"
-            }
-            emissive={
-              isSys("nervous") || isSys("endocrine") ? "#06b6d4" : "#0e7490"
-            }
-            emissiveIntensity={isSys("nervous") || isSys("endocrine") ? 1.4 : 0.45}
+            color={isSys("nervous") ? "#38bdf8" : "#67e8f9"}
+            emissive={isSys("nervous") ? "#06b6d4" : "#0e7490"}
+            emissiveIntensity={isSys("nervous") ? 1.15 : 0.35}
+            roughness={0.45}
             transparent
-            opacity={baseOpacity}
+            opacity={0.78}
           />
         </mesh>
-      </group>
-
-      {/* Cervical & Thoracic/Lumbar Spine Vertebrae */}
-      <group>
-        {Array.from({ length: 16 }).map((_, idx) => {
-          const y = 0.58 - idx * 0.036;
-          const active =
-            isSys("musculoskeletal") ||
-            isSys("nervous") ||
-            selectedRegion === "spine_back";
-          return (
-            <mesh key={idx} position={[0, y, -0.045]}>
-              <cylinderGeometry args={[0.016, 0.016, 0.022, 12]} />
-              <meshStandardMaterial
-                color={active ? "#22d3ee" : "#94a3b8"}
-                emissive={active ? "#06b6d4" : "#0f172a"}
-                emissiveIntensity={active ? 1.1 : 0.15}
-                transparent
-                opacity={xrayMode ? 0.9 : 0.55}
-              />
-            </mesh>
-          );
-        })}
-      </group>
-
-      {/* Heart (Cardiovascular System) */}
-      <mesh ref={heartRef} position={[0.025, 0.375, 0.025]}>
-        <sphereGeometry args={[0.034, 24, 24]} />
-        <meshStandardMaterial
-          color={
-            isSys("cardiovascular") || selectedRegion === "chest_thorax"
-              ? "#ef4444"
-              : "#f43f5e"
-          }
-          emissive="#dc2626"
-          emissiveIntensity={isSys("cardiovascular") ? 1.8 : 0.65}
-          transparent
-          opacity={xrayMode ? 0.95 : 0.72}
-        />
-      </mesh>
-
-      {/* Lungs (Respiratory System) */}
-      <group ref={lungsRef} position={[0, 0.39, 0.005]}>
-        <mesh position={[-0.065, 0, 0]} scale={[0.85, 1.45, 0.8]}>
-          <sphereGeometry args={[0.052, 20, 20]} />
+        <mesh geometry={organs.spinalCord}>
           <meshStandardMaterial
-            color={isSys("respiratory") ? "#22d3ee" : "#38bdf8"}
-            emissive="#0891b2"
-            emissiveIntensity={isSys("respiratory") ? 1.5 : 0.4}
-            transparent
-            opacity={isSys("respiratory") ? 0.78 : 0.34}
-          />
-        </mesh>
-        <mesh position={[0.065, 0, 0]} scale={[0.85, 1.45, 0.8]}>
-          <sphereGeometry args={[0.052, 20, 20]} />
-          <meshStandardMaterial
-            color={isSys("respiratory") ? "#22d3ee" : "#38bdf8"}
-            emissive="#0891b2"
-            emissiveIntensity={isSys("respiratory") ? 1.5 : 0.4}
-            transparent
-            opacity={isSys("respiratory") ? 0.78 : 0.34}
-          />
-        </mesh>
-      </group>
-
-      {/* Digestive & Endocrine Abdominal Core */}
-      <group position={[0, 0.17, 0.015]}>
-        <mesh position={[0.015, 0.03, 0]} scale={[1.2, 0.85, 0.75]}>
-          <sphereGeometry args={[0.052, 20, 20]} />
-          <meshStandardMaterial
-            color={
-              isSys("digestive") || isSys("endocrine") || isSys("immune")
-                ? "#22d3ee"
-                : "#0ea5e9"
-            }
-            emissive="#0891b2"
-            emissiveIntensity={
-              isSys("digestive") || isSys("endocrine") || isSys("immune")
-                ? 1.4
-                : 0.3
-            }
-            transparent
-            opacity={
-              isSys("digestive") || isSys("endocrine") || isSys("immune")
-                ? 0.72
-                : 0.28
-            }
-          />
-        </mesh>
-        <mesh position={[0, -0.045, 0]} scale={[1.4, 0.9, 0.8]}>
-          <torusGeometry args={[0.045, 0.018, 14, 28]} />
-          <meshStandardMaterial
-            color={isSys("digestive") ? "#22d3ee" : "#38bdf8"}
+            color={isSys("nervous") ? "#22d3ee" : "#38bdf8"}
             emissive="#06b6d4"
-            emissiveIntensity={isSys("digestive") ? 1.3 : 0.25}
-            transparent
-            opacity={isSys("digestive") ? 0.75 : 0.24}
+            emissiveIntensity={isSys("nervous") ? 1.35 : 0.35}
           />
         </mesh>
+      </group>
+
+      {/* Heart, Aorta, Arteries & Veins (Cardiovascular System) */}
+      <group
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelectRegion?.("chest_thorax");
+        }}
+      >
+        <group ref={heartRef}>
+          <mesh geometry={organs.heartBody}>
+            <meshStandardMaterial
+              color="#c81e2f"
+              emissive="#ef4444"
+              emissiveIntensity={isSys("cardiovascular") ? 1.05 : 0.22}
+              roughness={0.38}
+            />
+          </mesh>
+        </group>
+        <mesh geometry={organs.aorticArch}>
+          <meshStandardMaterial
+            color="#dc2626"
+            emissive="#ef4444"
+            emissiveIntensity={isSys("cardiovascular") ? 1.1 : 0.25}
+            roughness={0.38}
+          />
+        </mesh>
+        {organs.vesselsRed.map((geom, idx) => (
+          <mesh key={`art-${idx}`} geometry={geom}>
+            <meshStandardMaterial
+              color="#dc2626"
+              emissive="#ef4444"
+              emissiveIntensity={isSys("cardiovascular") ? 1.15 : 0.25}
+              roughness={0.4}
+            />
+          </mesh>
+        ))}
+        {organs.vesselsBlue.map((geom, idx) => (
+          <mesh key={`vein-${idx}`} geometry={geom}>
+            <meshStandardMaterial
+              color="#0284c7"
+              emissive="#22d3ee"
+              emissiveIntensity={isSys("cardiovascular") ? 1.0 : 0.25}
+              roughness={0.4}
+            />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Trachea, Bronchi & Lungs (Respiratory System) */}
+      <group
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelectRegion?.("chest_thorax");
+        }}
+      >
+        <mesh geometry={organs.trachea}>
+          <meshStandardMaterial
+            color="#d8b8ac"
+            emissive={isSys("respiratory") ? "#22d3ee" : "#000000"}
+            emissiveIntensity={isSys("respiratory") ? 0.55 : 0}
+            roughness={0.5}
+          />
+        </mesh>
+        <mesh geometry={organs.leftBronchus}>
+          <meshStandardMaterial color="#d8b8ac" roughness={0.5} />
+        </mesh>
+        <mesh geometry={organs.rightBronchus}>
+          <meshStandardMaterial color="#d8b8ac" roughness={0.5} />
+        </mesh>
+        <group ref={lungsRef}>
+          <mesh geometry={organs.leftLung}>
+            <meshStandardMaterial
+              color="#e46e78"
+              emissive={isSys("respiratory") ? "#22d3ee" : "#be123c"}
+              emissiveIntensity={isSys("respiratory") ? 0.65 : 0.14}
+              roughness={0.52}
+              transparent
+              opacity={0.92}
+            />
+          </mesh>
+          <mesh geometry={organs.rightLung}>
+            <meshStandardMaterial
+              color="#e46e78"
+              emissive={isSys("respiratory") ? "#22d3ee" : "#be123c"}
+              emissiveIntensity={isSys("respiratory") ? 0.65 : 0.14}
+              roughness={0.52}
+              transparent
+              opacity={0.92}
+            />
+          </mesh>
+        </group>
+      </group>
+
+      {/* Liver, Stomach, Large & Small Intestines (Digestive System) */}
+      <group
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelectRegion?.("abdomen_core");
+        }}
+      >
+        <mesh geometry={organs.liver}>
+          <meshStandardMaterial
+            color="#7f1d1d"
+            emissive={isSys("digestive") ? "#ef4444" : "#450a0a"}
+            emissiveIntensity={isSys("digestive") ? 0.6 : 0.12}
+            roughness={0.35}
+          />
+        </mesh>
+        <mesh geometry={organs.stomach}>
+          <meshStandardMaterial
+            color="#df937d"
+            emissive={isSys("digestive") ? "#22d3ee" : "#7c2d12"}
+            emissiveIntensity={isSys("digestive") ? 0.45 : 0.08}
+            roughness={0.48}
+          />
+        </mesh>
+        <mesh geometry={organs.largeIntestine}>
+          <meshStandardMaterial
+            color="#c75d63"
+            emissive={isSys("digestive") ? "#22d3ee" : "#4c0519"}
+            emissiveIntensity={isSys("digestive") ? 0.45 : 0.1}
+            roughness={0.52}
+          />
+        </mesh>
+        <mesh geometry={organs.smallIntestine}>
+          <meshStandardMaterial
+            color="#e49b8f"
+            emissive={isSys("digestive") ? "#22d3ee" : "#7c2d12"}
+            emissiveIntensity={isSys("digestive") ? 0.5 : 0.08}
+            roughness={0.48}
+          />
+        </mesh>
+      </group>
+
+      {/* Striated Muscle Bundles (Musculoskeletal System) */}
+      <group>
+        {[
+          organs.leftDeltoid,
+          organs.rightDeltoid,
+          organs.leftBicep,
+          organs.rightBicep,
+          organs.leftForearmMuscle,
+          organs.rightForearmMuscle,
+          organs.leftThighMuscle,
+          organs.rightThighMuscle,
+        ].map((geom, idx) => (
+          <mesh key={`musc-${idx}`} geometry={geom}>
+            <meshStandardMaterial
+              color="#b83b44"
+              emissive="#dc2626"
+              emissiveIntensity={isSys("musculoskeletal") ? 0.75 : 0.12}
+              roughness={0.5}
+              transparent
+              opacity={isSys("musculoskeletal") ? 0.68 : 0.28}
+            />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Endocrine Glands: Pituitary, Thyroid, Pancreas, Adrenals */}
+      <group>
+        {/* Pituitary */}
+        <mesh position={[0, 0.75, 0.018]}>
+          <sphereGeometry args={[0.008, 12, 12]} />
+          <meshStandardMaterial
+            color="#fbbf24"
+            emissive="#f59e0b"
+            emissiveIntensity={isSys("endocrine") ? 1.6 : 0.25}
+          />
+        </mesh>
+        {/* Thyroid (Butterfly Gland on Trachea) */}
+        <mesh position={[-0.015, 0.562, 0.022]} scale={[1.1, 1.5, 0.8]}>
+          <sphereGeometry args={[0.011, 12, 12]} />
+          <meshStandardMaterial
+            color="#fbbf24"
+            emissive="#f59e0b"
+            emissiveIntensity={isSys("endocrine") ? 1.5 : 0.2}
+          />
+        </mesh>
+        <mesh position={[0.015, 0.562, 0.022]} scale={[1.1, 1.5, 0.8]}>
+          <sphereGeometry args={[0.011, 12, 12]} />
+          <meshStandardMaterial
+            color="#fbbf24"
+            emissive="#f59e0b"
+            emissiveIntensity={isSys("endocrine") ? 1.5 : 0.2}
+          />
+        </mesh>
+        {/* Pancreas behind stomach */}
+        <mesh position={[0.02, 0.228, 0.0]} rotation={[0, 0, 0.2]} scale={[2.2, 0.7, 0.7]}>
+          <sphereGeometry args={[0.016, 12, 12]} />
+          <meshStandardMaterial
+            color="#fbbf24"
+            emissive="#f59e0b"
+            emissiveIntensity={isSys("endocrine") ? 1.4 : 0.2}
+          />
+        </mesh>
+      </group>
+
+      {/* Immune System: Thymus, Spleen & Lymph Node Clusters */}
+      <group>
+        {/* Thymus */}
+        <mesh position={[0, 0.445, 0.036]} scale={[1.2, 1.4, 0.7]}>
+          <sphereGeometry args={[0.013, 12, 12]} />
+          <meshStandardMaterial
+            color="#34d399"
+            emissive="#10b981"
+            emissiveIntensity={isSys("immune") ? 1.6 : 0.25}
+          />
+        </mesh>
+        {/* Spleen */}
+        <mesh position={[0.088, 0.275, -0.004]} scale={[0.8, 1.3, 0.9]}>
+          <sphereGeometry args={[0.018, 14, 14]} />
+          <meshStandardMaterial
+            color="#8b5cf6"
+            emissive="#34d399"
+            emissiveIntensity={isSys("immune") ? 1.4 : 0.2}
+          />
+        </mesh>
+        {/* Cervical, Axillary & Inguinal Lymph Nodes */}
+        {[
+          [-0.038, 0.58, 0.014],
+          [0.038, 0.58, 0.014],
+          [-0.16, 0.43, 0.01],
+          [0.16, 0.43, 0.01],
+          [-0.072, -0.025, 0.032],
+          [0.072, -0.025, 0.032],
+        ].map((pos, idx) => (
+          <mesh key={`ln-${idx}`} position={pos}>
+            <sphereGeometry args={[0.0085, 10, 10]} />
+            <meshStandardMaterial
+              color="#34d399"
+              emissive="#10b981"
+              emissiveIntensity={isSys("immune") ? 1.7 : 0.25}
+            />
+          </mesh>
+        ))}
       </group>
     </group>
   );
@@ -192,8 +541,33 @@ function HumanBodyScene({
   controlsRef,
 }) {
   const [hoveredRegion, setHoveredRegion] = useState(null);
-  const groupRef = useRef();
   const geometries = useMemo(() => createHumanAnatomyGeometries(), []);
+  const skeleton = useMemo(() => createSkeletonGeometries(), []);
+  const organs = useMemo(() => createOrganGeometries(), []);
+
+  const defaultShellMat = useMemo(
+    () =>
+      createFresnelShellMaterial({
+        rimColor: "#22d3ee",
+        fillColor: "#06b6d4",
+        rimPower: 2.1,
+        rimIntensity: selectedSystem === "integumentary" ? 1.65 : 1.05,
+        fillOpacity: selectedSystem === "integumentary" ? 0.16 : 0.06,
+      }),
+    [selectedSystem]
+  );
+
+  const highlightShellMat = useMemo(
+    () =>
+      createFresnelShellMaterial({
+        rimColor: "#67e8f9",
+        fillColor: "#22d3ee",
+        rimPower: 1.65,
+        rimIntensity: 1.8,
+        fillOpacity: 0.18,
+      }),
+    []
+  );
 
   useEffect(() => {
     document.body.style.cursor = hoveredRegion ? "pointer" : "auto";
@@ -205,8 +579,16 @@ function HumanBodyScene({
   useEffect(() => {
     return () => {
       Object.values(geometries).forEach((g) => g.dispose());
+      Object.values(skeleton).forEach((v) =>
+        Array.isArray(v) ? v.forEach((g) => g.dispose()) : v.dispose()
+      );
+      Object.values(organs).forEach((v) =>
+        Array.isArray(v) ? v.forEach((g) => g.dispose()) : v.dispose()
+      );
+      defaultShellMat.dispose();
+      highlightShellMat.dispose();
     };
-  }, [geometries]);
+  }, [geometries, skeleton, organs, defaultShellMat, highlightShellMat]);
 
   const isRegionActive = (regionId) => {
     if (selectedRegion === regionId) return true;
@@ -217,33 +599,8 @@ function HumanBodyScene({
     return false;
   };
 
-  const getRegionMaterialProps = (regionId, accent = "cyan") => {
-    const active = isRegionActive(regionId);
-    const isExact = selectedRegion === regionId;
-    const isRed = accent === "red" || selectedSystem === "cardiovascular" || selectedSystem === "musculoskeletal" || selectedSystem === "integumentary";
-
-    if (active) {
-      return {
-        color: isRed ? "#fb7185" : "#22d3ee",
-        emissive: isRed ? "#e11d48" : "#0891b2",
-        emissiveIntensity: isExact ? 0.75 : 0.4,
-        roughness: 0.28,
-        metalness: 0.15,
-        transparent: true,
-        opacity: xrayMode ? 0.38 : 0.78,
-      };
-    }
-
-    return {
-      color: "#64748b",
-      emissive: "#0f172a",
-      emissiveIntensity: 0.12,
-      roughness: 0.35,
-      metalness: 0.2,
-      transparent: true,
-      opacity: xrayMode ? 0.24 : 0.68,
-    };
-  };
+  const shellMatFor = (regionId) =>
+    isRegionActive(regionId) ? highlightShellMat : defaultShellMat;
 
   const bindRegionHandlers = (regionId) => ({
     onClick: (e) => {
@@ -262,126 +619,103 @@ function HumanBodyScene({
 
   return (
     <>
-      <ambientLight intensity={0.65} />
-      <directionalLight position={[3, 4, 4]} intensity={1.35} color="#f8fafc" />
-      <directionalLight position={[-3, 2, -3]} intensity={0.7} color="#22d3ee" />
-      <pointLight position={[0, 0.4, 2.2]} intensity={0.85} color="#ef4444" />
+      <ambientLight intensity={0.75} />
+      <directionalLight position={[2.8, 4, 4]} intensity={1.45} color="#ffffff" />
+      <directionalLight position={[-3, 2, -2]} intensity={0.85} color="#22d3ee" />
+      <pointLight position={[0, 0.35, 1.8]} intensity={0.75} color="#e2e8f0" />
 
-      <group ref={groupRef} position={[0, 0.02, 0]}>
-        {/* Head & Cranial */}
-        <mesh geometry={geometries.head} {...bindRegionHandlers("head_brain")}>
-          <meshStandardMaterial {...getRegionMaterialProps("head_brain", "cyan")} />
-        </mesh>
-
-        {/* Neck & Shoulders */}
-        <mesh
-          geometry={geometries.neckShoulders}
-          {...bindRegionHandlers("neck_shoulders")}
-        >
-          <meshStandardMaterial
-            {...getRegionMaterialProps("neck_shoulders", "cyan")}
-          />
-        </mesh>
-
-        {/* Chest & Thorax */}
-        <mesh
-          geometry={geometries.chestThorax}
-          {...bindRegionHandlers("chest_thorax")}
-        >
-          <meshStandardMaterial
-            {...getRegionMaterialProps("chest_thorax", "red")}
-          />
-        </mesh>
-
-        {/* Abdomen & Core */}
-        <mesh
-          geometry={geometries.abdomenCore}
-          {...bindRegionHandlers("abdomen_core")}
-        >
-          <meshStandardMaterial
-            {...getRegionMaterialProps("abdomen_core", "cyan")}
-          />
-        </mesh>
-
-        {/* Pelvis / Lower Core */}
-        <mesh
-          geometry={geometries.pelvis}
-          {...bindRegionHandlers("lower_limbs")}
-        >
-          <meshStandardMaterial
-            {...getRegionMaterialProps("lower_limbs", "cyan")}
-          />
-        </mesh>
-
-        {/* Spine Interactive Node */}
-        <mesh
-          position={[0, 0.25, -0.065]}
-          {...bindRegionHandlers("spine_back")}
-        >
-          <capsuleGeometry args={[0.025, 0.45, 8, 14]} />
-          <meshStandardMaterial
-            {...getRegionMaterialProps("spine_back", "cyan")}
-          />
-        </mesh>
-
-        {/* Upper Limbs */}
-        <mesh
-          geometry={geometries.leftArm}
-          {...bindRegionHandlers("upper_limbs")}
-        >
-          <meshStandardMaterial
-            {...getRegionMaterialProps("upper_limbs", "red")}
-          />
-        </mesh>
-        <mesh
-          geometry={geometries.rightArm}
-          {...bindRegionHandlers("upper_limbs")}
-        >
-          <meshStandardMaterial
-            {...getRegionMaterialProps("upper_limbs", "red")}
-          />
-        </mesh>
-
-        {/* Hands */}
-        <mesh geometry={geometries.leftHand} {...bindRegionHandlers("hands")}>
-          <meshStandardMaterial {...getRegionMaterialProps("hands", "cyan")} />
-        </mesh>
-        <mesh geometry={geometries.rightHand} {...bindRegionHandlers("hands")}>
-          <meshStandardMaterial {...getRegionMaterialProps("hands", "cyan")} />
-        </mesh>
-
-        {/* Lower Limbs */}
-        <mesh
-          geometry={geometries.leftLeg}
-          {...bindRegionHandlers("lower_limbs")}
-        >
-          <meshStandardMaterial
-            {...getRegionMaterialProps("lower_limbs", "cyan")}
-          />
-        </mesh>
-        <mesh
-          geometry={geometries.rightLeg}
-          {...bindRegionHandlers("lower_limbs")}
-        >
-          <meshStandardMaterial
-            {...getRegionMaterialProps("lower_limbs", "cyan")}
-          />
-        </mesh>
-
-        {/* Feet */}
-        <mesh geometry={geometries.leftFoot} {...bindRegionHandlers("feet")}>
-          <meshStandardMaterial {...getRegionMaterialProps("feet", "cyan")} />
-        </mesh>
-        <mesh geometry={geometries.rightFoot} {...bindRegionHandlers("feet")}>
-          <meshStandardMaterial {...getRegionMaterialProps("feet", "cyan")} />
-        </mesh>
-
-        {/* Internal Anatomical Organ & Nervous/Spine Overlays */}
-        <InternalOrganOverlays
+      <group position={[0, 0.02, 0]}>
+        {/* Detailed Ivory Anatomical Skeleton */}
+        <AnatomicalSkeletonGroup
+          skeleton={skeleton}
           selectedSystem={selectedSystem}
           selectedRegion={selectedRegion}
           xrayMode={xrayMode}
         />
+
+        {/* Realistic Internal Organs, Vessels & Muscular Fascia */}
+        <AnatomicalOrgansGroup
+          organs={organs}
+          selectedSystem={selectedSystem}
+          selectedRegion={selectedRegion}
+          onSelectRegion={onSelectRegion}
+        />
+
+        {/* Glowing Translucent Cyan Outer Body Silhouette */}
+        <mesh
+          geometry={geometries.head}
+          material={shellMatFor("head_brain")}
+          {...bindRegionHandlers("head_brain")}
+        />
+        <mesh
+          geometry={geometries.neckShoulders}
+          material={shellMatFor("neck_shoulders")}
+          {...bindRegionHandlers("neck_shoulders")}
+        />
+        <mesh
+          geometry={geometries.chestThorax}
+          material={shellMatFor("chest_thorax")}
+          {...bindRegionHandlers("chest_thorax")}
+        />
+        <mesh
+          geometry={geometries.abdomenCore}
+          material={shellMatFor("abdomen_core")}
+          {...bindRegionHandlers("abdomen_core")}
+        />
+        <mesh
+          geometry={geometries.pelvis}
+          material={shellMatFor("lower_limbs")}
+          {...bindRegionHandlers("lower_limbs")}
+        />
+        <mesh
+          geometry={geometries.leftArm}
+          material={shellMatFor("upper_limbs")}
+          {...bindRegionHandlers("upper_limbs")}
+        />
+        <mesh
+          geometry={geometries.rightArm}
+          material={shellMatFor("upper_limbs")}
+          {...bindRegionHandlers("upper_limbs")}
+        />
+        <mesh
+          geometry={geometries.leftHand}
+          material={shellMatFor("hands")}
+          {...bindRegionHandlers("hands")}
+        />
+        <mesh
+          geometry={geometries.rightHand}
+          material={shellMatFor("hands")}
+          {...bindRegionHandlers("hands")}
+        />
+        <mesh
+          geometry={geometries.leftLeg}
+          material={shellMatFor("lower_limbs")}
+          {...bindRegionHandlers("lower_limbs")}
+        />
+        <mesh
+          geometry={geometries.rightLeg}
+          material={shellMatFor("lower_limbs")}
+          {...bindRegionHandlers("lower_limbs")}
+        />
+        <mesh
+          geometry={geometries.leftFoot}
+          material={shellMatFor("feet")}
+          {...bindRegionHandlers("feet")}
+        />
+        <mesh
+          geometry={geometries.rightFoot}
+          material={shellMatFor("feet")}
+          {...bindRegionHandlers("feet")}
+        />
+
+        {/* Invisible spine back clickable hitbox for Posterior Chain selection */}
+        <mesh
+          position={[0, 0.25, -0.07]}
+          {...bindRegionHandlers("spine_back")}
+        >
+          <capsuleGeometry args={[0.04, 0.45, 6, 10]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
 
         {/* Holographic Pedestal Ring */}
         <mesh position={[0, -0.885, 0]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -389,16 +723,7 @@ function HumanBodyScene({
           <meshBasicMaterial
             color="#22d3ee"
             transparent
-            opacity={0.45}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-        <mesh position={[0, -0.89, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[0.28, 48]} />
-          <meshBasicMaterial
-            color="#06b6d4"
-            transparent
-            opacity={0.08}
+            opacity={0.42}
             side={THREE.DoubleSide}
           />
         </mesh>
@@ -410,10 +735,10 @@ function HumanBodyScene({
         enableZoom
         enableRotate
         autoRotate={autoRotate}
-        autoRotateSpeed={1.2}
-        minDistance={1.15}
+        autoRotateSpeed={1.0}
+        minDistance={1.05}
         maxDistance={3.6}
-        target={[0, 0.02, 0]}
+        target={[0, 0.05, 0]}
       />
     </>
   );
@@ -436,7 +761,7 @@ export function HumanDigitalTwin3D({
     const dir = new THREE.Vector3().subVectors(camera.position, controls.target);
     dir.multiplyScalar(factor);
     const len = dir.length();
-    if (len >= 1.15 && len <= 3.6) {
+    if (len >= 1.05 && len <= 3.6) {
       camera.position.copy(controls.target).add(dir);
       controls.update();
     }
@@ -445,27 +770,27 @@ export function HumanDigitalTwin3D({
   const handleResetView = () => {
     const controls = controlsRef.current;
     if (!controls) return;
-    controls.object.position.set(0, 0.15, 2.35);
-    controls.target.set(0, 0.02, 0);
+    controls.object.position.set(0, 0.18, 2.35);
+    controls.target.set(0, 0.05, 0);
     controls.update();
   };
 
   const handleCameraPreset = (targetY, zDist) => {
     const controls = controlsRef.current;
     if (!controls) return;
-    controls.object.position.set(0, targetY + 0.08, zDist);
+    controls.object.position.set(0, targetY + 0.06, zDist);
     controls.target.set(0, targetY, 0);
     controls.update();
   };
 
   return (
     <div
-      className={`relative w-full overflow-hidden rounded-2xl border border-slate-800/90 bg-gradient-to-b from-charcoal-950 via-charcoal-900 to-charcoal-950 ${
-        compact ? "h-72" : "h-[500px]"
+      className={`relative w-full overflow-hidden rounded-2xl border border-slate-800/90 bg-gradient-to-b from-[#04070d] via-[#07111c] to-[#04070d] ${
+        compact ? "h-72" : "h-[520px]"
       }`}
     >
       <Canvas
-        camera={{ position: [0, 0.15, 2.35], fov: 42 }}
+        camera={{ position: [0, 0.18, 2.35], fov: 42 }}
         dpr={[1, 2]}
         gl={{ antialias: true }}
       >
@@ -479,13 +804,11 @@ export function HumanDigitalTwin3D({
         />
       </Canvas>
 
-      {/* Top Left Mode Badge */}
       <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2 rounded-full border border-cyan-500/30 bg-charcoal-950/80 px-3 py-1 text-[11px] text-cyan-300 backdrop-blur">
         <span className="h-2 w-2 rounded-full bg-cyan-400" />
         <span>3D Anatomical Twin</span>
       </div>
 
-      {/* Interactive Controls Overlay */}
       {!compact && (
         <>
           <div className="absolute right-3 top-3 flex flex-col gap-1.5">
@@ -523,8 +846,8 @@ export function HumanDigitalTwin3D({
             <button
               type="button"
               onClick={() => setXrayMode((v) => !v)}
-              title={xrayMode ? "Solid Surface Mode" : "Anatomical X-Ray Mode"}
-              aria-label="Toggle Anatomical X-Ray Mode"
+              title={xrayMode ? "Translucent Bones" : "Full Contrast Anatomy"}
+              aria-label="Toggle Anatomy Contrast Mode"
               className={`rounded-xl border p-2 transition ${
                 xrayMode
                   ? "border-cyan-400 bg-cyan-500/20 text-cyan-300"
@@ -548,21 +871,21 @@ export function HumanDigitalTwin3D({
             <div className="flex gap-1.5">
               <button
                 type="button"
-                onClick={() => handleCameraPreset(0.02, 2.35)}
+                onClick={() => handleCameraPreset(0.05, 2.35)}
                 className="rounded-lg border border-slate-700/80 bg-charcoal-950/85 px-2.5 py-1 text-[11px] text-slate-200 hover:border-cyan-400"
               >
                 Full Body
               </button>
               <button
                 type="button"
-                onClick={() => handleCameraPreset(0.42, 1.45)}
+                onClick={() => handleCameraPreset(0.4, 1.35)}
                 className="rounded-lg border border-slate-700/80 bg-charcoal-950/85 px-2.5 py-1 text-[11px] text-slate-200 hover:border-cyan-400"
               >
-                Upper Body
+                Thorax & Organs
               </button>
               <button
                 type="button"
-                onClick={() => handleCameraPreset(-0.42, 1.5)}
+                onClick={() => handleCameraPreset(-0.4, 1.5)}
                 className="rounded-lg border border-slate-700/80 bg-charcoal-950/85 px-2.5 py-1 text-[11px] text-slate-200 hover:border-cyan-400"
               >
                 Lower Body
@@ -570,7 +893,7 @@ export function HumanDigitalTwin3D({
             </div>
             <span className="inline-flex items-center gap-1 rounded-lg bg-charcoal-950/80 px-2.5 py-1 text-[11px] text-slate-400">
               <FiMaximize2 className="h-3 w-3 text-cyan-400" />
-              Drag to rotate | Scroll to zoom | Click region
+              Drag to rotate | Scroll to zoom | Click anatomy
             </span>
           </div>
         </>

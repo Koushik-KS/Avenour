@@ -115,6 +115,7 @@ export const avenourApi = {
     return apiClient
       .post("/api/lifestyle/nutrition/analyze-image", formData, {
         headers: { "Content-Type": "multipart/form-data" },
+        timeout: 60000,
       })
       .then((r) => r.data);
   },
